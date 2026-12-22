@@ -30,7 +30,8 @@ test = [
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=6.0",
     "probatio>=0.13.0",
-    "pytest-homeassistant>=2026.11.0",
+    # Select the Bluetooth versions its default fixtures patch.
+    "pytest-homeassistant[bluetooth]>=2026.11.0",
     "respx>=0.22",
 ]
 
@@ -47,7 +48,8 @@ dev = [
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=6.0",
     "probatio>=0.13.0",
-    "pytest-homeassistant>=2026.11.0",
+    # Select the Bluetooth versions its default fixtures patch.
+    "pytest-homeassistant[bluetooth]>=2026.11.0",
     "respx>=0.22",
     "ruff>=0.17.3",
     # Stubs for the yaml import in scripts/render_release_notes.py and
