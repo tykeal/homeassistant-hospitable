@@ -111,8 +111,11 @@ Follow this execution flow:
    - Ensure Governance section lists amendment procedure, versioning policy, and compliance review expectations.
 
 4. Produce a Sync Impact Report as an HTML comment at the top of the constitution file after update.
-   This report is temporary scratch material for human review of the amendment, not governance
-   content; it is expected to be removed before the amended constitution file is committed.
+   Keep this report in the committed constitution as the record of the most recent amendment.
+   Before replacing the previous report, inspect it and relocate any still-open TODOs,
+   deferred-scope research, or operational notes to durable repository artifacts.
+   If relocation requires changes outside this command's scope, stop and report the
+   required follow-up rather than overwriting the outgoing report.
    - Version change: old → new
    - List of modified principles (old title → new title if renamed)
    - Added sections
