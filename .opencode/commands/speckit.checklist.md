@@ -82,7 +82,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Execution Steps
 
-1. **Setup**: Run `.specify/scripts/bash/check-prerequisites.sh --json --require-spec --template checklist-template` from repo root and parse JSON for FEATURE_DIR, AVAILABLE_DOCS list, and TEMPLATE_CONTENT.
+1. **Setup**: Run `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` from repo root and parse FEATURE_DIR. Verify `FEATURE_DIR/spec.md` exists; if not, stop and ask the user to run `/speckit.specify`. Derive AVAILABLE_DOCS by listing existing design artifacts under FEATURE_DIR; plan.md and tasks.md are optional. Run `.specify/scripts/bash/resolve-template.sh checklist-template --json` and parse TEMPLATE_CONTENT; stop and report the resolution error if it fails.
    - All file paths must be absolute.
    - For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
