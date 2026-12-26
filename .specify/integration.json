@@ -1,11 +1,16 @@
 {
-  "version": "0.15.2",
+  "version": "1.5.1",
   "integration_state_schema": 1,
   "installed_integrations": [
-    "copilot"
+    "copilot",
+    "opencode"
   ],
   "integration_settings": {
     "copilot": {
+      "script": "sh",
+      "invoke_separator": "."
+    },
+    "opencode": {
       "script": "sh",
       "invoke_separator": "."
     }
