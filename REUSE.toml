@@ -19,7 +19,12 @@ SPDX-FileCopyrightText = "2026 Andrew Grimberg <tykeal@bardicgrove.org>"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = [".specify/**", ".github/*/speckit.**", ".vscode/**"]
+path = [
+    ".specify/**",
+    ".github/*/speckit.**",
+    ".vscode/**",
+    ".opencode/*/speckit.**",
+]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Delimarsky, D., & Riem, M. (2026)"
 SPDX-License-Identifier = "MIT"
