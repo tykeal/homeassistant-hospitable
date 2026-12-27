@@ -12,7 +12,10 @@ import pytest
 
 from custom_components.hospitable.api import scheduled_messages
 from custom_components.hospitable.api.auth import StaticTokenProvider
-from custom_components.hospitable.api.exceptions import HospitableRateLimitError
+from custom_components.hospitable.api.exceptions import (
+    HospitableError,
+    HospitableRateLimitError,
+)
 from custom_components.hospitable.api.scheduled_messages import ScheduleCooldown
 from custom_components.hospitable.api.write_client import HospitableWriteClient
 from tests.api.test_scheduled_message_updates import (
@@ -50,6 +53,13 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
             8.0,
         ),
         ({"Retry-After": "inf", "X-RateLimit-Reset": str(WALL + 7)}, 7.0),
+        (
+            {
+                "Retry-After": "Fri, 15 Jan 2027 08:00:08 +0200",
+                "X-RateLimit-Reset": str(WALL + 7),
+            },
+            7.0,
+        ),
         ({"Retry-After": "9" * 400, "X-RateLimit-Reset": "inf"}, 0.25),
         ({"Retry-After": "-2", "X-RateLimit-Reset": str(WALL - 1)}, 0.25),
         ({"X-RateLimit-Reset": "nan", "RateLimit-Reset": "10"}, 0.25),
@@ -195,6 +205,38 @@ async def test_both_legs_share_cooldown_but_other_account_is_isolated(
                 await client.edit_scheduled_message(PENDING_ID, TEXT)
         assert third.value.retry_after == 0.25
     assert len(calls) == 6
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="TDD red: spec 006 FR-009 failed preflight clears the PATCH throttle streak",
+    strict=True,
+)
+@pytest.mark.parametrize("rejected_status", [400, 401, 403, 404])
+async def test_preflight_rejection_does_not_reset_throttle_streak(
+    clock: list[float], synthetic_token: str, rejected_status: int
+) -> None:
+    """Keep accumulated fallback guidance until the user operation completes."""
+    calls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Return a definitive preflight rejection between two PATCH throttles."""
+        calls.append(request.method)
+        return httpx.Response(rejected_status if request.method == "GET" else 429)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as session:
+        client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
+        with pytest.raises(HospitableRateLimitError) as first:
+            await client.edit_scheduled_message(PENDING_ID, TEXT)
+        assert first.value.retry_after == 0.25
+        clock[0] += 1
+        with pytest.raises(HospitableError) as rejected:
+            await client.get_schedule_for_update(UUID)
+        assert rejected.value.status == rejected_status
+        with pytest.raises(HospitableRateLimitError) as next_throttle:
+            await client.edit_scheduled_message(PENDING_ID, TEXT)
+        assert calls == ["PATCH", "GET", "PATCH"]
+        assert next_throttle.value.retry_after == 0.5
 
 
 @pytest.mark.parametrize("leg", ["GET", "PATCH"])
