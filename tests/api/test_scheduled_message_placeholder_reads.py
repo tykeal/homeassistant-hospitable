@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Verify complete body-aware schedule reads at the mocked wire boundary."""
 
+import json
 from collections.abc import Callable
+from fractions import Fraction
 
 import httpx2 as httpx
 import pytest
@@ -74,7 +76,15 @@ async def test_body_aware_read_uses_scoped_executor(
     route = respx_router.get(URL).respond(
         200,
         json={
-            "data": [ROW, ROW | {"failed": True, "message": None}],
+            "data": [
+                ROW,
+                ROW
+                | {
+                    "failed": True,
+                    "message": None,
+                    "scheduled_for": "2030-01-01T05:30:00Z",
+                },
+            ],
             "links": {"next": None},
             "meta": {"current_page": 1, "last_page": 1, "total": 2},
         },
@@ -94,6 +104,11 @@ async def test_body_aware_read_uses_scoped_executor(
     assert terminal.failed
     assert first.message == TEXT  # type: ignore[attr-defined]
     assert terminal.message is None  # type: ignore[attr-defined]
+    if private:
+        original = first.exact_scheduled_for  # type: ignore[attr-defined]
+        whole = terminal.exact_scheduled_for  # type: ignore[attr-defined]
+        assert original is not None and whole is not None
+        assert original - whole == Fraction(1, 100_000_000)
     assert TEXT.strip() not in repr((first, terminal))
     assert len(respx_router.calls) == route.call_count == 1
     request = route.calls.last.request
@@ -133,8 +148,6 @@ async def test_body_aware_read_uses_scoped_executor(
         ),
         (200, {"data": [ROW], "links": {"next": NEXT}}, {}, HospitableResponseError),
         (200, {"data": [ROW], "truncated": True}, {}, HospitableResponseError),
-        (200, {"data": [ROW], "truncated": 0}, {}, HospitableResponseError),
-        (200, {"data": [ROW], "meta": {"has_more": []}}, {}, HospitableResponseError),
         (
             200,
             {"data": [ROW], "meta": {"current_page": 2}},
@@ -148,7 +161,6 @@ async def test_body_aware_read_uses_scoped_executor(
             {},
             HospitableResponseError,
         ),
-        (200, {"data": [ROW], "meta": []}, {}, HospitableResponseError),
         (
             200,
             {"data": [ROW, ROW | {"failed": True, "timezone": "not-an-IANA-zone"}]},
@@ -185,3 +197,41 @@ async def test_body_aware_read_fails_closed(
     assert route.calls.last.request.headers["Authorization"] == (
         f"Bearer {synthetic_token}"
     )
+
+
+@pytest.mark.xfail(
+    raises=TypeError,
+    reason="T003 / spec 007 FR-002, FR-006: distinct read modes are missing",
+    strict=True,
+)
+@pytest.mark.parametrize("private", [False, True], ids=["lookup", "preflight"])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param({"data": [ROW], "truncated": 0}, id="truncation-flag"),
+        pytest.param({"data": [ROW], "meta": {"has_more": []}}, id="more-flag"),
+        pytest.param({"data": [ROW], "meta": []}, id="metadata-container"),
+        pytest.param({"data": [ROW | {"id": " \t"}]}, id="blank-id"),
+        pytest.param({"data": [ROW | {"id": "\ud800"}]}, id="non-utf8-id"),
+    ],
+)
+async def test_replacement_evidence_is_stricter_than_standalone_lookup(
+    respx_router: respx.Router,
+    mock_httpx_client: httpx.AsyncClient,
+    synthetic_token: str,
+    private: bool,
+    payload: dict[str, object],
+) -> None:
+    """Reject unsafe replacement metadata without changing legacy lookup acceptance."""
+    route = respx_router.get(URL).respond(200, content=json.dumps(payload))
+    if private:
+        with pytest.raises(HospitableResponseError) as caught:
+            await _read(mock_httpx_client, synthetic_token, private)
+        assert caught.value.endpoint == ENDPOINT
+        assert caught.value.status == 200
+        assert caught.value.__cause__ is None
+        assert caught.value.__context__ is None
+    else:
+        (result,) = await _read(mock_httpx_client, synthetic_token, private)
+        assert result.message == TEXT  # type: ignore[attr-defined]
+    assert len(respx_router.calls) == route.call_count == 1
