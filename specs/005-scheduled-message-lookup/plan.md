@@ -90,7 +90,13 @@ No `tasks.md` or code is part of this stage.
 
 Reuse `custom_components/hospitable/api/` for transport and typed
 validation, `actions/helpers.py` for account/UUID selection, and
-`actions/__init__.py` for response-only registration. Follow the typed
+`actions/__init__.py` for response-only registration. The existing target
+helper alone is not strict enough for spec 005 FR-001. Add action-scoped
+validation for UUID syntax on both the direct and sensor-resolved path.
+Verify the entity registry identifies a Hospitable reservation-status
+sensor for the selected account; do not infer its type from its name or
+the presence of `reservation_id`. Keep existing callers unchanged.
+Follow the typed
 translation pattern in `actions/get_messages.py`, but do not reuse its
 sent-message projection or assume its 404 or rate-limit rules apply.
 Project only the approved keys inside `actions/response.py` through a
@@ -114,7 +120,8 @@ boundary; keep transport handling out of entities and coordinators.
    service-bus checks until the client is proven.
 2. **Action red/green**: Drive the real HA service bus. Verify single and
    multi-account selection, sensor parity and account ownership, rejection
-   before HTTP for invalid targets or no response request, no account
+   before HTTP for non-UUID values, other same-account sensors (including
+   a task sensor with `reservation_id`), or no response request, no account
    fallback, and actionable errors with no response data (spec 005 FR-001,
    spec 005 FR-002, spec 005 FR-005). With a single fixed cutoff, check
    past/equal-time, sent, cancelled, failed and future rows, equal future

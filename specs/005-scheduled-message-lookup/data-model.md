@@ -8,8 +8,10 @@ SPDX-License-Identifier: Apache-2.0
 ## Lookup Context
 
 A call binds exactly one loaded Hospitable config entry to one reservation
-UUID. Reuse the existing selection and target validation; a sensor must
-belong to that entry and currently expose its `reservation_id`. The client
+UUID. Reuse the existing selection and target resolution, then validate
+UUID syntax and the entity's registered sensor kind. The entity must
+be a reservation-status sensor for that entry and currently expose its
+`reservation_id`. The client
 uses only that entry's credentials. Capture one UTC cutoff after validation
 and before issuing the request. Neither the context nor its results are
 persisted (spec 005 FR-001, spec 005 FR-002, spec 005 FR-007).

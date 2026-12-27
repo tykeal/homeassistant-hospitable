@@ -36,7 +36,9 @@ uv run pytest tests/actions/test_get_scheduled_messages.py -v
 - Run through the real HA service bus. Verify action help and response
   variable handling, address the same reservation by UUID and sensor,
   and exercise single/multiple accounts, cross-account targets, and
-  invalid calls. Confirm no endpoint hit on validation errors and no
+  invalid calls (including confirmation codes in either target path and
+  a same-account task sensor with `reservation_id`). Confirm no endpoint
+  hit on validation errors and no
   fallback on a direct UUID (spec 005 FR-001, spec 005 FR-002).
 - Freeze the lookup clock. Mock unordered future, cutoff-equal, past,
   sent, cancelled, and failed rows, including omitted and null state

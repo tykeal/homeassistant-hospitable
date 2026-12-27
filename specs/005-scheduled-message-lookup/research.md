@@ -82,10 +82,14 @@ the published node does not resolve its body schema.
    that represents the same instant.
 5. **Identity (spec 005 FR-004)**: The operation describes `id` as the
    opaque identifier for the scheduled-message resource. Adopt that
-   identity as-is; do not derive, trim, or convert IDs. Repeated reads
-   return the same ID if Hospitable returns the same identifier.
-   Preserving provider identity is a design decision, not a claim that
-   stability was measured live.
+   identity as-is; do not derive, trim, or convert IDs. The plan assumes
+   Hospitable reuses its resource ID for the same unchanged message,
+   based on the provider's documented use of this ID to address that
+   resource. OpenAPI does not separately promise cross-read stability,
+   and none was measured live. The implementation guarantees verbatim
+   preservation and tests repeat reads with unchanged fixture IDs; it
+   does not fabricate stability if the upstream ID changes. The accepted
+   documentation-based gate does not require a live probe.
 
 [operation]: https://developer.hospitable.com/docs/public-api-docs/090ab8363c6ea-list-reservation-scheduled-messages
 [node]: https://developer.hospitable.com/api/v1/projects/cHJqOjI1MDgxOA/nodes/090ab8363c6ea-list-reservation-scheduled-messages
