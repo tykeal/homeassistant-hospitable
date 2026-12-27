@@ -363,6 +363,8 @@ async def test_selected_account_uuid_and_sensor_return_same_schedule(
     freezer: Any,
 ) -> None:
     """Use only the explicitly selected account for both supported targets."""
+    # Establish the time before the entries schedule their coordinator refreshes.
+    freezer.move_to(CUTOFF)
     await loaded_config_entry_factory(hass)
     selected = await loaded_config_entry_factory(
         hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
@@ -370,7 +372,6 @@ async def test_selected_account_uuid_and_sensor_return_same_schedule(
     entity_id = _reservation_sensor(hass, selected)
     hass.states.async_set(entity_id, "active", {"reservation_id": UUID})
     respx_router.get(URL).respond(200, json={"data": [_row("kept")]})
-    freezer.move_to(CUTOFF)
     before = len(respx_router.calls)
     account = {"config_entry_id": selected.entry_id}
     direct = await _call(hass, TARGET | account)
