@@ -11,7 +11,6 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import httpx2 as httpx
-import probatio
 import pytest
 import respx
 from homeassistant.config_entries import ConfigEntry
@@ -554,11 +553,6 @@ async def test_bad_sensor_or_conflicting_targets_never_reach_transport(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T010 / spec 007 FR-001, FR-002: include_message is not registered",
-    strict=True,
-)
 async def test_body_opt_in_changes_only_eligible_rows_and_keys(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -615,11 +609,6 @@ async def test_body_opt_in_changes_only_eligible_rows_and_keys(
     assert [request.method for request in _schedule_calls(respx_router)] == ["GET"] * 3
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T010 / spec 007 FR-002: eligible-body validation mode is missing",
-    strict=True,
-)
 async def test_malformed_eligible_body_fails_only_opt_in(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -649,11 +638,6 @@ async def test_malformed_eligible_body_fails_only_opt_in(
     assert route.call_count == len(_schedule_calls(respx_router)) == 3
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T010 / spec 007 FR-001: opted-in empty/not-found/error lookup is missing",
-    strict=True,
-)
 @pytest.mark.parametrize("status", [200, 404, 206])
 async def test_body_opt_in_keeps_empty_not_found_and_error_distinct(
     hass: HomeAssistant,
@@ -679,11 +663,6 @@ async def test_body_opt_in_keeps_empty_not_found_and_error_distinct(
     assert route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T010 / spec 007 FR-001, FR-005: opted-in live sensor targeting is missing",
-    strict=True,
-)
 async def test_body_opt_in_targets_current_sensor_reservation_after_checkout(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -733,11 +712,6 @@ async def test_body_opt_in_targets_current_sensor_reservation_after_checkout(
         assert request.headers["Authorization"] == f"Bearer {SECOND_TOKEN}"
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T010 / spec 007 FR-001, FR-005: opted-in sensor validation is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("scenario", "match"),
     [

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Andrew Grimberg <tykeal@bardicgrove.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Response-only lookup of pending future scheduled-message metadata."""
+"""Response-only lookup of pending future schedules and optional bodies."""
 
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ from custom_components.hospitable.actions.helpers import (
     resolve_config_entry,
     resolve_scheduled_reservation_uuid,
 )
-from custom_components.hospitable.actions.schemas import ATTR_CONFIG_ENTRY_ID
+from custom_components.hospitable.actions.schemas import (
+    ATTR_CONFIG_ENTRY_ID,
+    ATTR_INCLUDE_MESSAGE,
+)
 from custom_components.hospitable.api.exceptions import (
     HospitableAuthError,
     HospitableError,
@@ -70,10 +73,13 @@ async def async_handle_get_scheduled_messages(
     """Look up one schedule or surface safe guidance without retrying."""
     entry = resolve_config_entry(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
     reservation_uuid = resolve_scheduled_reservation_uuid(hass, entry, call.data)
+    include_message = call.data.get(ATTR_INCLUDE_MESSAGE) is True
     cutoff = datetime.now(UTC)
     client = read_client(hass, entry)
     try:
-        rows = await client.get_scheduled_messages(reservation_uuid)
+        rows = await client.get_scheduled_messages(
+            reservation_uuid, include_message=include_message
+        )
     except HospitableNotFoundError:
         return response.project_scheduled_messages(reservation_uuid, None)
     except HospitableError as error:
@@ -92,6 +98,13 @@ async def async_handle_get_scheduled_messages(
             ),
             key=_scheduled_instant,
         )
-        return response.project_scheduled_messages(reservation_uuid, pending)
+        if include_message and any(row.message_malformed for row in pending):
+            raise HomeAssistantError(
+                "Hospitable returned a malformed scheduled message body; "
+                "disable include_message or try again later."
+            )
+        return response.project_scheduled_messages(
+            reservation_uuid, pending, include_message=include_message
+        )
     # Raise after leaving the exception handler so the action exposes no chain.
     raise HomeAssistantError(guidance)

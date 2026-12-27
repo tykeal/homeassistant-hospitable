@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -106,7 +104,12 @@ US2_EXPECTED_FIELDS = {
         "sender_id",
     },
     "get_messages": {"config_entry_id", "entity_id", "reservation_uuid"},
-    "get_scheduled_messages": {"reservation_uuid", "entity_id", "config_entry_id"},
+    "get_scheduled_messages": {
+        "reservation_uuid",
+        "entity_id",
+        "config_entry_id",
+        "include_message",
+    },
     "edit_scheduled_message": {"scheduled_message_id", "message", "config_entry_id"},
     "reschedule_scheduled_message": {
         "reservation_uuid",
@@ -228,11 +231,6 @@ def test_scheduled_help_explains_sensor_and_account_selection() -> None:
             assert "loaded" in text and "required" in text.lower()
 
 
-@pytest.mark.xfail(
-    raises=KeyError,
-    reason="T011 / spec 007 FR-001, FR-013: lookup opt-in selector is missing",
-    strict=True,
-)
 def test_scheduled_body_opt_in_has_an_optional_boolean_selector() -> None:
     """Make body inclusion a genuine optional boolean in the action editor."""
     from homeassistant.util.yaml import load_yaml_dict
@@ -245,11 +243,6 @@ def test_scheduled_body_opt_in_has_an_optional_boolean_selector() -> None:
     assert field["selector"] == {"boolean": None}
 
 
-@pytest.mark.xfail(
-    raises=KeyError,
-    reason="T011 / spec 007 FR-013: body opt-in help and trace warning are missing",
-    strict=True,
-)
 def test_scheduled_body_opt_in_help_warns_about_trace_retention() -> None:
     """Explain what exact text is returned and that HA traces may retain it."""
     declarations = _scheduled_help()

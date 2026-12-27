@@ -7,7 +7,6 @@ import traceback
 from typing import Any
 from unittest.mock import patch
 
-import probatio
 import pytest
 import respx
 from homeassistant.config_entries import ConfigEntry
@@ -48,11 +47,6 @@ def _assert_safe(
     )
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T011 / spec 007 FR-001, FR-012: strict private schema is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("data", "match"),
     [
@@ -91,11 +85,6 @@ async def test_invalid_lookup_ingress_cannot_reach_the_registry_debug_catch(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T011 / spec 007 FR-005: opted-in account selection is missing",
-    strict=True,
-)
 async def test_opted_in_lookup_stays_with_one_loaded_account(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -128,11 +117,6 @@ async def test_opted_in_lookup_stays_with_one_loaded_account(
     assert route.call_count == 2
 
 
-@pytest.mark.xfail(
-    raises=probatio.Invalid,
-    reason="T011 / spec 007 FR-005, FR-011, FR-012: opted-in error handling is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "match"),
     [(401, "reauthenticate"), (403, "denied access"), (429, "retry in 25 seconds")],

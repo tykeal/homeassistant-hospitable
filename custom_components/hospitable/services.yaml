@@ -73,6 +73,10 @@ get_scheduled_messages:
         entity:
           integration: hospitable
           domain: sensor
+    include_message:
+      required: false
+      selector:
+        boolean:
     reservation_uuid:
       required: false
       example: 11111111-2222-3333-4444-555555555555

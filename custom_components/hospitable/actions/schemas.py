@@ -24,6 +24,7 @@ ATTR_SENDER_ID = "sender_id"
 ATTR_SCHEDULED_MESSAGE_ID = "scheduled_message_id"
 ATTR_MESSAGE = "message"
 ATTR_NEW_SEND_TIME = "new_send_time"
+ATTR_INCLUDE_MESSAGE = "include_message"
 
 # Upstream accepts at most three images, each at most 5MB. Only the
 # count is enforceable client-side; the size is not knowable from a URI.
@@ -89,14 +90,28 @@ def is_reservation_uuid(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and _UUID_TEXT.fullmatch(value) is not None
 
 
-# The action-specific resolver validates the exact target and UUID without coercion.
-GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(
-    {
-        vol.Optional(ATTR_CONFIG_ENTRY_ID): str,
-        vol.Optional(ATTR_ENTITY_ID): str,
-        vol.Optional(ATTR_RESERVATION_UUID): object,
-    }
+_SCHEDULE_LOOKUP_FIELDS = frozenset(
+    {ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID, ATTR_RESERVATION_UUID, ATTR_INCLUDE_MESSAGE}
 )
+
+
+def _scheduled_lookup_data(data: dict[str, object]) -> dict[str, object]:
+    """Check lookup inputs without sending raw validation data to HA's debug log."""
+    if not data.keys() <= _SCHEDULE_LOOKUP_FIELDS:
+        raise ServiceValidationError(
+            "Use only supported fields: reservation_uuid, entity_id, "
+            "config_entry_id and include_message."
+        )
+    if not isinstance(data.get(ATTR_INCLUDE_MESSAGE, False), bool):
+        raise ServiceValidationError("include_message must be a boolean.")
+    for field in (ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID):
+        if field in data and not isinstance(data[field], str):
+            raise ServiceValidationError(f"{field} must be text.")
+    # The action-specific resolver validates the exact target and UUID.
+    return data
+
+
+GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(_scheduled_lookup_data)
 
 
 def _nonblank_utf8(value: object) -> bool:
