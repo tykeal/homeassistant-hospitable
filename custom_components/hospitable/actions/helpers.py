@@ -10,14 +10,24 @@ entries for the domain.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.httpx_client import get_async_client
 
+from custom_components.hospitable.actions.property_targets import (
+    resolve_property_target,
+)
+from custom_components.hospitable.actions.schemas import (
+    ATTR_ENTITY_ID,
+    ATTR_RESERVATION_UUID,
+    is_reservation_uuid,
+)
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.client import HospitableApiClient
 from custom_components.hospitable.const import (
@@ -27,11 +37,67 @@ from custom_components.hospitable.const import (
     DEFAULT_GUEST_CONTACT_DETAILS,
     DOMAIN,
 )
+from custom_components.hospitable.entity import build_unique_id
 
 # The reservation UUID is published on reservation sensors under this
 # attribute. contracts/services.md and D-10 name it ``reservation_uuid``;
 # the shipped attribute is ``reservation_id`` (sensor/reservation.py:51).
 RESERVATION_ATTRIBUTE = "reservation_id"
+
+
+def _scheduled_sensor(hass: HomeAssistant, entry: ConfigEntry, target: object) -> str:
+    """Require the selected account's registered reservation-status sensor."""
+    sensor_error = "Select a registered Hospitable reservation-status sensor."
+    registered = (
+        er.async_get(hass).async_get(target) if isinstance(target, str) else None
+    )
+    if (
+        registered is None
+        or registered.domain != "sensor"
+        or registered.platform != DOMAIN
+    ):
+        raise ServiceValidationError(sensor_error)
+    if registered.config_entry_id != entry.entry_id:
+        raise ServiceValidationError(
+            "This sensor belongs to a different Hospitable account."
+        )
+    namespace = entry.data.get(CONF_ACCOUNT_NAMESPACE)
+    if not isinstance(namespace, str) or not namespace:
+        raise ServiceValidationError(sensor_error)
+    kind = "reservation_status"
+    unique_id = registered.unique_id
+    property_id = unique_id.removeprefix(f"{namespace}_").removesuffix(f"_{kind}")
+    if not property_id or unique_id != build_unique_id(namespace, property_id, kind):
+        raise ServiceValidationError(sensor_error)
+    return registered.entity_id
+
+
+def resolve_scheduled_reservation_uuid(
+    hass: HomeAssistant, entry: ConfigEntry, data: Mapping[str, object]
+) -> str:
+    """Resolve exactly one UUID or a live reservation-status sensor for this entry."""
+    if (ATTR_RESERVATION_UUID in data) == (ATTR_ENTITY_ID in data):
+        raise ServiceValidationError(
+            "Give exactly one of reservation_uuid or entity_id."
+        )
+    if ATTR_RESERVATION_UUID in data:
+        identifier = data[ATTR_RESERVATION_UUID]
+        if not is_reservation_uuid(identifier):
+            raise ServiceValidationError("reservation_uuid must be a reservation UUID.")
+        return identifier
+
+    entity_id = data[ATTR_ENTITY_ID]
+    state = hass.states.get(_scheduled_sensor(hass, entry, entity_id))
+    identifier = (
+        state.attributes.get(RESERVATION_ATTRIBUTE)
+        if state and state.state not in {STATE_UNAVAILABLE, STATE_UNKNOWN}
+        else None
+    )
+    if not is_reservation_uuid(identifier):
+        raise ServiceValidationError(
+            "The sensor must currently report a reservation UUID."
+        )
+    return identifier
 
 
 def loaded_entries(hass: HomeAssistant) -> list[ConfigEntry]:
@@ -247,21 +313,7 @@ def resolve_property_id(
         ServiceValidationError: The inputs conflict, neither is
             supplied, or the target cannot be resolved.
     """
-    from homeassistant.helpers import (
-        device_registry as dr_mod,
-    )
-
-    from custom_components.hospitable.entity import (
-        parse_device_identifier,
-    )
-
-    target_property_id = _resolve_target(
-        hass,
-        entry,
-        target or {},
-        dr_mod,
-        parse_device_identifier,
-    )
+    target_property_id = resolve_property_target(hass, entry, target or {})
 
     if property_id is not None and target_property_id is not None:
         if property_id != target_property_id:
@@ -281,147 +333,4 @@ def resolve_property_id(
 
     raise ServiceValidationError(
         "Provide a property_id or select a Hospitable device or entity as target."
-    )
-
-
-def _resolve_target(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    target: dict[str, Any],
-    dr_mod: Any,
-    parse_device_identifier: Any,
-) -> str | None:
-    """Extract a property ID from a target dict.
-
-    Args:
-        hass: Home Assistant instance.
-        entry: The selected config entry.
-        target: Target dict with entity_id / device_id.
-        dr_mod: The device_registry module.
-        parse_device_identifier: Identifier parser function.
-
-    Returns:
-        The property ID, or None when no target is supplied.
-
-    Raises:
-        ServiceValidationError: The target is invalid.
-    """
-    entity_ids = target.get("entity_id")
-    device_ids = target.get("device_id")
-    if not entity_ids and not device_ids:
-        return None
-
-    device_reg = dr_mod.async_get(hass)
-
-    if entity_ids:
-        if isinstance(entity_ids, str):
-            entity_ids = [entity_ids]
-        return _resolve_entity_target(
-            hass,
-            entry,
-            entity_ids[0],
-            device_reg,
-            parse_device_identifier,
-        )
-
-    if isinstance(device_ids, str):
-        device_ids = [device_ids]
-    dev_list: list[str] = list(device_ids) if device_ids else []
-    if not dev_list:
-        return None
-    return _resolve_device_target(
-        entry,
-        dev_list[0],
-        device_reg,
-        parse_device_identifier,
-    )
-
-
-def _resolve_entity_target(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    entity_id: str,
-    device_reg: Any,
-    parse_device_identifier: Any,
-) -> str:
-    """Resolve a property ID from an entity target.
-
-    Args:
-        hass: Home Assistant instance.
-        entry: The selected config entry.
-        entity_id: The target entity ID.
-        device_reg: Device registry instance.
-        parse_device_identifier: Identifier parser.
-
-    Returns:
-        The resolved property ID.
-
-    Raises:
-        ServiceValidationError: The entity cannot be resolved.
-    """
-    ent_registry = er.async_get(hass)
-    ent_entry = ent_registry.async_get(entity_id)
-    if ent_entry is None or ent_entry.platform != DOMAIN:
-        raise ServiceValidationError(
-            f"Entity {entity_id} is not a Hospitable "
-            "entity, so it cannot identify a property."
-        )
-    if ent_entry.config_entry_id != entry.entry_id:
-        raise ServiceValidationError(
-            f"Entity {entity_id} belongs to a different "
-            "Hospitable account than the one selected."
-        )
-    if ent_entry.device_id is None:
-        raise ServiceValidationError(
-            f"Entity {entity_id} has no device and cannot identify a property."
-        )
-    return _resolve_device_target(
-        entry,
-        ent_entry.device_id,
-        device_reg,
-        parse_device_identifier,
-    )
-
-
-def _resolve_device_target(
-    entry: ConfigEntry,
-    device_id: str,
-    device_reg: Any,
-    parse_device_identifier: Any,
-) -> str:
-    """Resolve a property ID from a device target.
-
-    Args:
-        entry: The selected config entry.
-        device_id: The target device ID.
-        device_reg: Device registry instance.
-        parse_device_identifier: Identifier parser.
-
-    Returns:
-        The resolved property ID.
-
-    Raises:
-        ServiceValidationError: The device cannot be resolved.
-    """
-    device_entry = device_reg.async_get(device_id)
-    if device_entry is None:
-        raise ServiceValidationError(f"Device {device_id} is not registered.")
-    if entry.entry_id not in (device_entry.config_entries or set()):
-        raise ServiceValidationError(
-            f"Device {device_id} belongs to a different "
-            "Hospitable account than the one selected."
-        )
-
-    namespace = str(entry.data.get(CONF_ACCOUNT_NAMESPACE, ""))
-
-    for identifier in device_entry.identifiers:
-        prop_id = parse_device_identifier(
-            identifier,
-            namespace,
-        )
-        if prop_id is not None:
-            return str(prop_id)
-
-    raise ServiceValidationError(
-        f"Device {device_id} is not a Hospitable property device."
     )

@@ -14,8 +14,9 @@ from custom_components.hospitable.actions import response
 from custom_components.hospitable.actions.helpers import (
     read_client,
     resolve_config_entry,
+    resolve_scheduled_reservation_uuid,
 )
-from custom_components.hospitable.actions.schemas import ATTR_RESERVATION_UUID
+from custom_components.hospitable.actions.schemas import ATTR_CONFIG_ENTRY_ID
 from custom_components.hospitable.api.exceptions import (
     HospitableAuthError,
     HospitableError,
@@ -67,8 +68,8 @@ async def async_handle_get_scheduled_messages(
     hass: HomeAssistant, call: ServiceCall
 ) -> ServiceResponse:
     """Look up one schedule or surface safe guidance without retrying."""
-    entry = resolve_config_entry(hass, None)
-    reservation_uuid: str = call.data[ATTR_RESERVATION_UUID]
+    entry = resolve_config_entry(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    reservation_uuid = resolve_scheduled_reservation_uuid(hass, entry, call.data)
     cutoff = datetime.now(UTC)
     client = read_client(hass, entry)
     try:

@@ -154,7 +154,11 @@ async def test_pending_messages_use_one_pre_io_cutoff(
         ({}, True, "reservation_uuid"),
         ({"reservation_uuid": "HMEXAMPLE"}, True, "UUID"),
         ({"reservation_uuid": 123}, True, "UUID"),
-        ({"entity_id": "sensor.hospitable_reservation"}, True, "reservation_uuid"),
+        (
+            {"entity_id": "sensor.hospitable_reservation"},
+            True,
+            "registered Hospitable reservation-status sensor",
+        ),
     ],
 )
 async def test_invalid_dispatch_does_not_reach_transport(
@@ -352,11 +356,6 @@ def _reservation_sensor(hass: HomeAssistant, entry: ConfigEntry) -> str:
     return entity_id
 
 
-@pytest.mark.xfail(
-    raises=ServiceValidationError,
-    reason="No selected account/sensor lookup (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 async def test_selected_account_uuid_and_sensor_return_same_schedule(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -394,11 +393,6 @@ async def test_selected_account_uuid_and_sensor_return_same_schedule(
         assert request.headers["Authorization"] == f"Bearer {SECOND_TOKEN}"
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No selected-only 401/403/404 handling (spec 005 FR-002, spec 005 FR-005)",
-    strict=True,
-)
 @pytest.mark.parametrize("status", [401, 403, 404])
 async def test_selected_account_status_has_no_fallback(
     hass: HomeAssistant,
@@ -437,11 +431,6 @@ async def test_selected_account_status_has_no_fallback(
     assert route.calls.last.request.headers["Authorization"] == f"Bearer {SECOND_TOKEN}"
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No loaded-entry check for explicit selection (spec 005 FR-002)",
-    strict=True,
-)
 @pytest.mark.parametrize("unloaded", [False, True])
 async def test_explicit_account_must_be_loaded(
     hass: HomeAssistant,
@@ -504,11 +493,6 @@ def _ineligible_sensor(
     return entity_id
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No strict sensor ownership/targeting (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("scenario", "match"),
     [

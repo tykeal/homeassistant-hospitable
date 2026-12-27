@@ -60,8 +60,21 @@ get_messages:
         text:
 get_scheduled_messages:
   fields:
+    config_entry_id:
+      required: false
+      example: 01JX0000000000000000000000
+      selector:
+        config_entry:
+          integration: hospitable
+    entity_id:
+      required: false
+      example: sensor.example_property_reservation_status
+      selector:
+        entity:
+          integration: hospitable
+          domain: sensor
     reservation_uuid:
-      required: true
+      required: false
       example: 11111111-2222-3333-4444-555555555555
       selector:
         text:

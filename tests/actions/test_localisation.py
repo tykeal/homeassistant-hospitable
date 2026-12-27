@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -119,11 +117,6 @@ US2_EXPECTED_FIELDS = {
 }
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No sensor and account YAML selectors (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 def test_every_registered_service_is_declared_in_services_yaml() -> None:
     """The registration table and ``services.yaml`` agree exactly.
 
@@ -144,11 +137,6 @@ def test_every_registered_service_is_declared_in_services_yaml() -> None:
         assert set(declared[service]) == fields, service
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No sensor and account translations (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 def test_every_registered_service_is_translated() -> None:
     """Both translation files cover every registered service and field.
 
@@ -212,11 +200,6 @@ def test_scheduled_help_explains_the_response_contract() -> None:
         assert "UUID" in declaration["fields"]["reservation_uuid"]["description"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No exclusive target or account help (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 def test_scheduled_help_explains_sensor_and_account_selection() -> None:
     """Describe both ways to target the reservation and when to select an account."""
     declarations = _scheduled_help()
