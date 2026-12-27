@@ -51,8 +51,9 @@ configured `-p no:respx`. No live provider tests. In production use
 ## Checkpoint protocol (implementation PR only)
 
 For each red headed group, use one **tests-only** signed, DCO/attributed
-commit; new tests must report strict `xfail(raises=..., reason=...)`
-with the task or spec 006 citation. Run `uv run pytest --runxfail` against
+commit; mark each new expected failure explicitly with
+`@pytest.mark.xfail(raises=..., reason="...", strict=True)` and include
+the task or spec 006 citation. Run `uv run pytest --runxfail` against
 the new node IDs and inspect each traceback for the intended missing
 behavior before running ordinary pytest. Defer missing imports into
 test bodies with precisely scoped test-only ignores, not collection
@@ -62,7 +63,9 @@ commit; rerun those nodes without XFAIL. Do not mark passing regressions
 XFAIL. Run full pytest, Ruff, mypy, coverage and hooks for each checkpoint.
 
 Push **each checkpoint separately**. Open the implementation PR
-**at client red**, not after client green. On each push verify that local
+**at client red**, not after client green. Keep that one PR throughout;
+each checkpoint is a separate commit pushed as its new head.
+On each push verify that local
 `git rev-parse HEAD`, the remote branch ref and PR `headRefOid` agree
 and record the SHA. Query the active rules with
 `gh api repos/tykeal/homeassistant-hospitable/rules/branches/main`;
@@ -178,7 +181,8 @@ The CI order is intentional. US2 depends on the common client, account
 binding and registry infrastructure already in place by US1 green, not on
 invoking the edit action. End the client phase before building any HA
 handler. Keep each slice's tests and production changes on separate PR
-heads even when parallel drafting is possible.
+head commits of the same implementation PR even when parallel drafting
+is possible.
 
 - Client red: T003–T006 use disjoint test files. Merge their work into
   the same red commit before checking T007.
