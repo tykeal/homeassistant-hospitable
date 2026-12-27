@@ -589,7 +589,7 @@ async def test_body_opt_in_changes_only_eligible_rows_and_keys(
         return httpx.Response(200, json={"data": rows})
 
     route = respx_router.get(URL).mock(side_effect=respond)
-    messages = [
+    messages: list[dict[str, str | None]] = [
         {"id": identifier, "scheduled_send_time": time}
         for identifier, time in (
             ("earliest", "2030-01-01T00:30:00Z"),
