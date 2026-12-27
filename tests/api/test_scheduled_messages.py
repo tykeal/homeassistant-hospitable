@@ -12,6 +12,7 @@ import pytest
 import respx
 
 from custom_components.hospitable.api import scheduled_messages
+from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.const import BASE_URL
 from custom_components.hospitable.api.exceptions import (
     HospitableAuthError,
@@ -25,6 +26,7 @@ from custom_components.hospitable.api.exceptions import (
     HospitableScopeError,
 )
 from custom_components.hospitable.api.scheduled_messages import ScheduledMessage
+from custom_components.hospitable.api.write_client import HospitableWriteClient
 
 UUID = "01457f95-cb44-40b0-8203-f4aad048ce1b"
 ENDPOINT = "/reservations/{uuid}/scheduled-messages"
@@ -36,6 +38,60 @@ ROW = {
     "timezone": "Asia/Kolkata",
     "failed": False,
 }
+
+
+async def test_schedule_row_retains_iana_timezone(
+    respx_router: respx.Router,
+    mock_httpx_client: httpx.AsyncClient,
+    synthetic_token: str,
+) -> None:
+    """Retain validated provider zone privately for time verification."""
+    route = respx_router.get(URL).respond(200, json={"data": [ROW]})
+    client = HospitableWriteClient(
+        StaticTokenProvider(synthetic_token), mock_httpx_client
+    )
+    (message,) = await client.get_scheduled_messages(UUID)
+    assert route.call_count == 1
+    assert message.timezone == "Asia/Kolkata"
+
+
+@pytest.mark.parametrize(
+    ("payload", "headers", "complete"),
+    [
+        ({"data": [ROW]}, {}, True),
+        ({"data": [ROW, {}]}, {}, False),
+        ({"data": [ROW], "meta": {"total": 2}}, {}, False),
+        (
+            {"data": [ROW]},
+            {"Link": '<https://example.invalid/next>; rel="next"'},
+            False,
+        ),
+        ({"data": [ROW]}, {"Content-Range": "items 0-0/3"}, False),
+    ],
+)
+async def test_update_preflight_requires_complete_reservation_schedule(
+    respx_router: respx.Router,
+    mock_httpx_client: httpx.AsyncClient,
+    synthetic_token: str,
+    payload: dict[str, object],
+    headers: dict[str, str],
+    complete: bool,
+) -> None:
+    """Never substitute a partial schedule or follow a continuation URL."""
+    route = respx_router.get(URL).respond(200, json=payload, headers=headers)
+    client = HospitableWriteClient(
+        StaticTokenProvider(synthetic_token), mock_httpx_client
+    )
+    if complete:
+        (message,) = await client.get_schedule_for_update(UUID)
+        assert message.id == ROW["id"]
+    else:
+        with pytest.raises(HospitableResponseError):
+            await client.get_schedule_for_update(UUID)
+    assert len(respx_router.calls) == route.call_count == 1
+    assert (
+        route.calls.last.request.headers["Authorization"] == f"Bearer {synthetic_token}"
+    )
 
 
 def assert_private(
@@ -88,7 +144,6 @@ async def test_wire_and_typed_metadata(
         assert second.scheduled_for.utcoffset() == timedelta(0)
         assert second.sent_at is None and second.cancelled_at is not None
         assert second.failed is True
-        assert not hasattr(first, "timezone")
     assert len(respx_router.calls) == route.call_count == 1
     request = route.calls.last.request
     assert request.method == "GET"

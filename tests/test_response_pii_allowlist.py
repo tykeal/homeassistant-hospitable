@@ -292,12 +292,21 @@ async def test_the_audited_call_set_covers_every_registered_service(
     Without this, adding a sixth service would leave it silently
     unaudited while every assertion above kept passing.
     """
+    from homeassistant.core import SupportsResponse
+
     from custom_components.hospitable.actions import SERVICE_DEFINITIONS
+    from tests.actions.test_response_privacy import NO_RESPONSE_SERVICES
     from tests.helpers.audit_entry import setup_audit_entry
 
     await setup_audit_entry(hass, respx_router, guest_contact=False)
     registered = {definition.name for definition in SERVICE_DEFINITIONS}
-    audited = {name for name, _ in LOOKUP_CALLS} | {"send_message"}
+    no_response = {
+        definition.name
+        for definition in SERVICE_DEFINITIONS
+        if definition.supports_response is SupportsResponse.NONE
+    }
+    assert no_response == NO_RESPONSE_SERVICES
+    audited = {name for name, _ in LOOKUP_CALLS} | {"send_message"} | no_response
     assert audited == registered, (
         f"services registered but not audited: {sorted(registered - audited)}"
     )

@@ -240,14 +240,14 @@ def test_only_the_composition_root_is_exempt_from_gate_3() -> None:
     )
 
 
-def test_the_write_surface_is_exactly_two_consumers() -> None:
+def test_the_write_surface_is_limited_to_declared_consumers() -> None:
     """Pin WHICH modules may CONSUME write-capable symbols at all.
 
     Every gate above asks whether polling code reaches the write path.
     None of them asks how big the write path is. That matters, because
     the way this integration would lose write isolation is not a
     coordinator importing ``HospitableWriteClient`` -- three separate
-    gates would catch that -- but a fourth module quietly acquiring the
+    gates would catch that -- but another module quietly acquiring the
     ability to POST and then being treated as a read helper, exactly as
     ``api/messages.py`` already legitimately is.
 
@@ -276,6 +276,7 @@ def test_the_write_surface_is_exactly_two_consumers() -> None:
     assert writers == {
         MESSAGES_API_MODULE,
         ACTIONS_PACKAGE / "send_message.py",
+        ACTIONS_PACKAGE / "helpers.py",  # Selected-action binding (spec 006 FR-004).
     }, (
         f"the write surface changed: {sorted(str(path) for path in writers)}. "
         "Adding a module here is a D-01 decision, not an implementation "

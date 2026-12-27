@@ -317,6 +317,71 @@ offset), ordered by send time, earliest first.
   rather than an empty schedule. Follow the error guidance for reauthentication
   or when to retry a throttled lookup.
 
+### `hospitable.edit_scheduled_message`
+
+Change only the text of one existing scheduled message. Use its
+`scheduled_message_id` from the lookup, your replacement `message`, and the
+same `config_entry_id` if you have multiple accounts. The scheduled time
+does not change. This action neither sends immediately nor returns data.
+
+This synthetic sequence edits the earliest pending message, if there is one.
+For a real automation, make sure the selected ID is the message you intend to
+change. Replace the example account ID in both steps; if only one Hospitable
+account is loaded, you can omit it from both.
+
+```yaml
+actions:
+  - action: hospitable.get_scheduled_messages
+    data:
+      reservation_uuid: "11111111-2222-3333-4444-555555555555"
+      config_entry_id: "01JX0000000000000000000000"
+    response_variable: scheduled
+  - condition: template
+    value_template: "{{ scheduled.found and scheduled.messages | count > 0 }}"
+  - action: hospitable.edit_scheduled_message
+    data:
+      scheduled_message_id: "{{ scheduled.messages[0].id }}"
+      message: "Please check the welcome guide for parking instructions."
+      config_entry_id: "01JX0000000000000000000000"
+```
+
+### `hospitable.reschedule_scheduled_message`
+
+Change only the send time of a pending scheduled message. Use the
+`reservation_uuid` and `scheduled_message_id` from the same lookup, the same
+`config_entry_id` if you have multiple accounts, and a future `new_send_time`
+in reservation-local `YYYY-MM-DD HH:mm`. This action does not send immediately
+or return data, and it leaves the message text unchanged.
+
+Use the reservation's local time, not Home Assistant's time zone or the UTC
+offset shown for the old send time. Choose a minute that is neither skipped
+nor repeated during a daylight saving or other time-zone transition. The
+action will not update a message if the reservation's zone cannot be verified.
+In particular, a literal `UTC` in the provider's schedule may be a fallback, so
+it isn't sufficient to verify the zone.
+
+```yaml
+actions:
+  - action: hospitable.get_scheduled_messages
+    data:
+      reservation_uuid: "11111111-2222-3333-4444-555555555555"
+      config_entry_id: "01JX0000000000000000000000"
+    response_variable: scheduled
+  - condition: template
+    value_template: "{{ scheduled.found and scheduled.messages | count > 0 }}"
+  - action: hospitable.reschedule_scheduled_message
+    data:
+      reservation_uuid: "{{ scheduled.reservation_uuid }}"
+      scheduled_message_id: "{{ scheduled.messages[0].id }}"
+      new_send_time: "2030-07-01 10:00"
+      config_entry_id: "01JX0000000000000000000000"
+```
+
+The update actions do not accept `response_variable`; use it only for the
+lookup. If Hospitable does not confirm an update, it may still have applied.
+Check the message in Hospitable before deciding whether to try again. The
+integration does not retry either update automatically.
+
 ### `hospitable.find_reservation`
 
 Returns one reservation's detail. Takes `entity_id` or

@@ -208,15 +208,20 @@ def test_every_registered_handler_is_wired_to_the_chokepoint() -> None:
     """
     from pathlib import Path
 
+    from homeassistant.core import SupportsResponse
+
     from custom_components.hospitable.actions import (
         SERVICE_DEFINITIONS,
     )
-    from tests.helpers.ast_isolation import scan_module
+    from tests.helpers.ast_isolation import returned_annotations, scan_module
 
     actions_root = Path("custom_components/hospitable/actions")
     for definition in SERVICE_DEFINITIONS:
         module = actions_root / f"{definition.name}.py"
         assert module.is_file(), f"no handler module for {definition.name}"
+        if definition.supports_response is SupportsResponse.NONE:
+            assert returned_annotations(module, definition.handler.__name__) == {"None"}
+            continue
         facts = scan_module(module)
         projector = _response_projector(definition.name)
         assert facts.references(projector), definition.name
@@ -255,6 +260,8 @@ AUDITED_SERVICES = (
     "get_property_info",
     "list_properties",
 )
+# Audited separately by the schedule-update action privacy and lifecycle tests.
+NO_RESPONSE_SERVICES = {"edit_scheduled_message", "reschedule_scheduled_message"}
 
 
 def _service_call_data(service: str) -> dict[str, Any]:
@@ -328,11 +335,15 @@ async def _call_every_service(hass: Any) -> dict[str, Any]:
     Returns:
         Each service's response, keyed by service name.
     """
+    from homeassistant.core import SupportsResponse
+
     from custom_components.hospitable.actions import SERVICE_DEFINITIONS
     from custom_components.hospitable.const import DOMAIN
 
     responses: dict[str, Any] = {}
     for definition in SERVICE_DEFINITIONS:
+        if definition.supports_response is SupportsResponse.NONE:
+            continue
         assert hass.services.has_service(DOMAIN, definition.name), (
             f"hospitable.{definition.name} is not registered"
         )
@@ -365,6 +376,8 @@ async def test_profile_picture_is_absent_from_every_service_response(
     the guest object and the message sender, so a pass-through fails
     here rather than silently succeeding.
     """
+    from homeassistant.core import SupportsResponse
+
     from custom_components.hospitable.actions import SERVICE_DEFINITIONS
     from custom_components.hospitable.const import (
         CONF_AWAITING_HOST_REPLY,
@@ -381,7 +394,11 @@ async def test_profile_picture_is_absent_from_every_service_response(
         },
     )
 
-    registered = {definition.name for definition in SERVICE_DEFINITIONS}
+    registered = {
+        definition.name
+        for definition in SERVICE_DEFINITIONS
+        if definition.supports_response is not SupportsResponse.NONE
+    }
     assert registered == set(AUDITED_SERVICES), (
         "the registration table does not yet hold every audited service"
     )
@@ -614,10 +631,18 @@ def test_the_audited_service_set_matches_the_registration_table() -> None:
     Without this, a sixth service could be registered and silently escape
     every assertion in this file.
     """
+    from homeassistant.core import SupportsResponse
+
     from custom_components.hospitable.actions import SERVICE_DEFINITIONS
 
-    names = {definition.name for definition in SERVICE_DEFINITIONS}
+    modes = {
+        definition.name: definition.supports_response
+        for definition in SERVICE_DEFINITIONS
+    }
 
-    assert names == set(AUDITED_SERVICES)
-    for name in names:
+    assert set(modes) == set(AUDITED_SERVICES) | NO_RESPONSE_SERVICES
+    assert {name for name, mode in modes.items() if mode is SupportsResponse.NONE} == (
+        NO_RESPONSE_SERVICES
+    )
+    for name in AUDITED_SERVICES:
         assert _service_call_data(name) is not None
