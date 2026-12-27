@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
+
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -224,3 +226,36 @@ def test_scheduled_help_explains_sensor_and_account_selection() -> None:
             assert "reservation-status sensor" in text and "selected account" in text
         else:
             assert "loaded" in text and "required" in text.lower()
+
+
+@pytest.mark.xfail(
+    raises=KeyError,
+    reason="T011 / spec 007 FR-001, FR-013: lookup opt-in selector is missing",
+    strict=True,
+)
+def test_scheduled_body_opt_in_has_an_optional_boolean_selector() -> None:
+    """Make body inclusion a genuine optional boolean in the action editor."""
+    from homeassistant.util.yaml import load_yaml_dict
+
+    from tests.helpers.localisation import SERVICES_YAML
+
+    definitions = load_yaml_dict(SERVICES_YAML)
+    field = definitions["get_scheduled_messages"]["fields"]["include_message"]
+    assert field.get("required", False) is False
+    assert field["selector"] == {"boolean": None}
+
+
+@pytest.mark.xfail(
+    raises=KeyError,
+    reason="T011 / spec 007 FR-013: body opt-in help and trace warning are missing",
+    strict=True,
+)
+def test_scheduled_body_opt_in_help_warns_about_trace_retention() -> None:
+    """Explain what exact text is returned and that HA traces may retain it."""
+    declarations = _scheduled_help()
+    fields = [item["fields"]["include_message"] for item in declarations]
+    assert fields[0] == fields[1]
+    assert fields[0]["name"].strip()
+    help_text = fields[0]["description"].lower()
+    for term in ("exact", "resolved", "only", "trace", "retain"):
+        assert term in help_text
