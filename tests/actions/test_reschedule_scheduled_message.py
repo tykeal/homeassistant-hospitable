@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.hospitable.api import scheduled_messages
 from custom_components.hospitable.const import DOMAIN
 from tests.actions.conftest import SECOND_ACCOUNT_NAMESPACE, SECOND_TOKEN
 from tests.actions.test_edit_scheduled_message import (
@@ -178,6 +179,7 @@ async def test_two_leg_outcomes_are_private_and_not_replayed(
     leg: str,
     status: int,
     guide: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep 401 reauth scoped; distinguish a preflight failure from a possible write."""
     await loaded_config_entry_factory(hass)
@@ -185,6 +187,7 @@ async def test_two_leg_outcomes_are_private_and_not_replayed(
         hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
     )
     require_action(hass, RESCHEDULE)
+    monkeypatch.setattr(scheduled_messages, "monotonic", lambda: 100.0)
     headers = {"Retry-After": "19"}
     if leg == "GET":
         respx_router.get(URL).respond(status, headers=headers)

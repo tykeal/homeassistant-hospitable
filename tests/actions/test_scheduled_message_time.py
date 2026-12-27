@@ -12,7 +12,7 @@ import respx
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.hospitable.api import schedule_transport
+from custom_components.hospitable.api import schedule_transport, scheduled_messages
 from custom_components.hospitable.api.auth import TokenProvider, build_auth_headers
 from tests.actions.test_edit_scheduled_message import (
     EDIT_DATA,
@@ -177,10 +177,12 @@ async def test_edit_throttle_during_reschedule_preflight_blocks_second_leg(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
     respx_router: respx.Router,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """New entry cooldown between read and write must preclude dispatch."""
     await loaded_config_entry_factory(hass)
     require_action(hass, RESCHEDULE)
+    monkeypatch.setattr(scheduled_messages, "monotonic", lambda: 100.0)
     seen_get = asyncio.Event()
     release = asyncio.Event()
 

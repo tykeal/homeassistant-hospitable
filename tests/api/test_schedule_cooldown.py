@@ -5,7 +5,7 @@
 import asyncio
 from datetime import UTC, datetime
 from email.utils import format_datetime
-from math import ceil
+from math import ceil, inf, nextafter
 
 import httpx2 as httpx
 import pytest
@@ -109,6 +109,41 @@ def test_fallback_is_bounded_and_does_not_shorten_deadline(
     cooldown.complete()
     clock[0] += 301
     assert cooldown.throttle(rate_limited, PATCH_PATH).retry_after == 0.5
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="TDD red: spec 006 FR-009 guidance adds a second after float rounding",
+    strict=True,
+)
+def test_retry_guidance_does_not_round_up_an_exact_header(clock: list[float]) -> None:
+    """Keep an upstream whole-second delay exact in newly reported guidance."""
+    clock[0] = 11.7
+    cooldown = ScheduleCooldown()
+    response = httpx.Response(429, headers={"Retry-After": "30"})
+    assert cooldown.throttle(response, PATCH_PATH).retry_after == 30
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="TDD red: spec 006 FR-009 rounded deadline admits before Retry-After",
+    strict=True,
+)
+def test_deadline_does_not_round_toward_early_admission(clock: list[float]) -> None:
+    """Block at the rounded-down sum and admit at its first successor."""
+    clock[0] = 0.2
+    cooldown = ScheduleCooldown()
+    response = httpx.Response(429, headers={"Retry-After": "19"})
+    cooldown.throttle(response, PATCH_PATH)
+    clock[0] = 19.2
+    blocked = False
+    try:
+        cooldown.admit(PATCH_PATH)
+    except HospitableRateLimitError:
+        blocked = True
+    assert blocked, "Rounded-down monotonic sum must not admit"
+    clock[0] = nextafter(clock[0], inf)
+    cooldown.admit(PATCH_PATH)
 
 
 @pytest.mark.parametrize("throttle_leg", ["GET", "PATCH"])
