@@ -50,6 +50,7 @@ from custom_components.hospitable.api.scheduled_messages import (
     ScheduleCooldown,
     ScheduledMessage,
     ScheduleExecutor,
+    ScheduleMode,
     redacted_body,
     schedule_status_error,
 )
@@ -99,9 +100,13 @@ class HospitableWriteClient(HospitableApiClient):
         )
 
     async def get_schedule_for_update(
-        self, reservation_uuid: str, *, admit: Callable[[], None] | None = None
+        self,
+        reservation_uuid: str,
+        *,
+        admit: Callable[[], None] | None = None,
+        include_message: bool = False,
     ) -> tuple[ScheduledMessage, ...]:
-        """Read a complete reservation schedule without resetting the update streak."""
+        """Read scoped update evidence without resetting the update streak."""
         endpoint = RESERVATION_SCHEDULED_MESSAGES_PATH
         response = await self._schedule.request(
             "GET", endpoint.format(uuid=reservation_uuid), endpoint, admit=admit
@@ -115,10 +120,13 @@ class HospitableWriteClient(HospitableApiClient):
             raise self._schedule.cooldown.throttle(response, endpoint)
         if status in SCHEDULE_REJECTIONS:
             raise schedule_status_error(response, endpoint)
+        decoder = (
+            partial(decode_schedule, mode=ScheduleMode.REPLACEMENT)
+            if include_message
+            else decode_schedule
+        )
         result = (
-            await self._schedule.executor(decode_schedule, response)
-            if status == 200
-            else None
+            await self._schedule.executor(decoder, response) if status == 200 else None
         )
         if result is None:
             raise HospitableResponseError(

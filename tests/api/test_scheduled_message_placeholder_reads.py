@@ -49,22 +49,11 @@ async def _read(
     provider = StaticTokenProvider(token)
     if private:
         writer = HospitableWriteClient(provider, http, schedule_executor=executor)
-        return await writer.get_schedule_for_update(
-            UUID,
-            include_message=True,  # type: ignore[call-arg]
-        )
+        return await writer.get_schedule_for_update(UUID, include_message=True)
     reader = HospitableApiClient(provider, http, schedule_executor=executor)
-    return await reader.get_scheduled_messages(
-        UUID,
-        include_message=True,  # type: ignore[call-arg]
-    )
+    return await reader.get_scheduled_messages(UUID, include_message=True)
 
 
-@pytest.mark.xfail(
-    raises=TypeError,
-    reason="T003 / spec 007 FR-002, FR-006: body-aware read mode is missing",
-    strict=True,
-)
 @pytest.mark.parametrize("private", [False, True], ids=["lookup", "preflight"])
 async def test_body_aware_read_uses_scoped_executor(
     respx_router: respx.Router,
@@ -102,11 +91,11 @@ async def test_body_aware_read_uses_scoped_executor(
     assert len(decoded) == 1
     assert first.id == terminal.id == ROW["id"]
     assert terminal.failed
-    assert first.message == TEXT  # type: ignore[attr-defined]
-    assert terminal.message is None  # type: ignore[attr-defined]
+    assert first.message == TEXT
+    assert terminal.message is None
     if private:
-        original = first.exact_scheduled_for  # type: ignore[attr-defined]
-        whole = terminal.exact_scheduled_for  # type: ignore[attr-defined]
+        original = first.exact_scheduled_for
+        whole = terminal.exact_scheduled_for
         assert original is not None and whole is not None
         assert original - whole == Fraction(1, 100_000_000)
     assert TEXT.strip() not in repr((first, terminal))
@@ -117,11 +106,6 @@ async def test_body_aware_read_uses_scoped_executor(
     assert request.headers["Authorization"] == f"Bearer {synthetic_token}"
 
 
-@pytest.mark.xfail(
-    raises=TypeError,
-    reason="T003 / spec 007 FR-002, FR-006: body-aware read mode is missing",
-    strict=True,
-)
 @pytest.mark.parametrize("private", [False, True], ids=["lookup", "preflight"])
 @pytest.mark.parametrize(
     ("status", "payload", "headers", "error"),
@@ -199,11 +183,6 @@ async def test_body_aware_read_fails_closed(
     )
 
 
-@pytest.mark.xfail(
-    raises=TypeError,
-    reason="T003 / spec 007 FR-002, FR-006: distinct read modes are missing",
-    strict=True,
-)
 @pytest.mark.parametrize("private", [False, True], ids=["lookup", "preflight"])
 @pytest.mark.parametrize(
     "payload",
@@ -233,5 +212,5 @@ async def test_replacement_evidence_is_stricter_than_standalone_lookup(
         assert caught.value.__context__ is None
     else:
         (result,) = await _read(mock_httpx_client, synthetic_token, private)
-        assert result.message == TEXT  # type: ignore[attr-defined]
+        assert result.message == TEXT
     assert len(respx_router.calls) == route.call_count == 1
