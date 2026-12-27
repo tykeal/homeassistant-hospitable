@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 **Input**: [Spec 005](spec.md), merged at `47bae73` via #220;
 [issue #217][issue].
 
-**Status**: Phase 1 design complete. No implementation or task generation.
+**Status**: Design and task planning complete. No implementation.
 
 ## Summary
 
@@ -25,15 +25,17 @@ the upstream contract; see [research.md][research].
 - **Language/Version**: Python 3.14.
 - **Primary dependencies**: Home Assistant async services, core-provided
   `httpx2` and `probatio`, existing Hospitable v2 client and PAT.
-- **Storage**: None; keep only per-call data. Existing credential storage
-  is unchanged.
+- **Storage**: No persisted state or schedule storage; keep per-call
+  data and only the scheduled-message client's transient per-entry
+  cooldown state. Existing credential storage is unchanged.
 - **Testing**: `uv`, `pytest-homeassistant`, `respx` (`-p no:respx`);
   synthetic fixtures and fixed clock, no live network.
 - **Target platform / project type**: Home Assistant custom integration;
   no new compatibility floor or dependencies.
 - **Performance and scope**: One scheduled-message GET for one selected
-  account and UUID per valid invocation. No follow-up probe, polling,
-  startup prefetch, entity creation, schedule history, or mutation.
+  account and UUID per admitted invocation; no HTTP on cooldown.
+  No replay, follow-up probe, paging, polling, startup prefetch,
+  entity creation, schedule history, or mutation.
 - **Constraints**: One UTC cutoff captured at lookup start, before I/O.
   Metadata only, regardless of the guest-contact setting. No live
   account validation or new credential requirement.
@@ -46,16 +48,30 @@ the upstream contract; see [research.md][research].
   `spec 005 FR-NNN` citation in each reason. Run `--runxfail` scoped to the
   new nodes to verify the intended failure, then run the normal suite.
   In a separate green commit, remove satisfied markers and deferred-import
-  ignores; rerun scoped tests and the full suite. Require green CI before
-  moving to the next slice or doing manual validation.
+  ignores; rerun scoped tests and the full suite. Push client red alone
+  and open the implementation PR there. Push each succeeding checkpoint
+  separately to that same PR; verify and record checks at its exact
+  head SHA before advancing. Do not batch heads or do manual validation
+  before final integration CI. Commit task checkboxes separately and
+  require green checks at that final PR head.
 - **II, X — API and privacy**: Reuse the v2 client, credential path, and
   typed error handling. Validate the contract before exposing any result.
   Do not issue speculative page requests. Translate known errors with
-  fixed safe messages; do not propagate raw response excerpts or exception
-  causes that could carry text. Do not trigger reauth for a scope 403.
+  fixed safe messages. Typed client errors retain a safe endpoint
+  template, status when available, and a redacted body excerpt
+  (`[redacted]` if necessary); do not expose the excerpt in HA or
+  propagate raw provider detail or exception chains at either boundary.
+  On 401 start reauth only for the selected entry without replay; never
+  start reauth on 403. The scheduled-message client honors validated
+  documented retry/reset metadata on 429, or applies bounded exponential
+  backoff with jitter if none is usable. The cap applies only to
+  fallback; fail without HTTP during the per-loaded-entry cooldown.
+  Do not change other clients or reuse message-send quotas.
 - **VII, VIII, XI — UX and budget**: Reuse loaded-account/UUID resolution,
-  including sensor ownership; require a response variable. No new webhook
-  handling, coordinator, or background work.
+  including sensor ownership; require a response variable. Use existing
+  service removal on last-entry unload; reject unusable selection before
+  HTTP while registered. No new webhook handling, coordinator, or
+  background work.
 - **III–VI — Change hygiene**: Docs only at this stage; use SPDX and,
   once publishable, an atomic signed DCO commit with Copilot attribution,
   local hooks, and the required PR CI and review gates.
@@ -80,11 +96,12 @@ specs/005-scheduled-message-lookup/
 ├── research.md
 ├── data-model.md
 ├── quickstart.md
-└── contracts/
-    └── scheduled-messages.md
+├── contracts/
+│   └── scheduled-messages.md
+└── tasks.md
 ```
 
-No `tasks.md` or code is part of this stage.
+See [tasks.md](tasks.md) for execution order. No code is part of this stage.
 
 ### Source Code (repository root)
 
@@ -113,34 +130,42 @@ boundary; keep transport handling out of entities and coordinators.
    distinction, and completeness rules (spec 005 FR-003, spec 005 FR-004,
    spec 005 FR-005, spec 005 FR-006).
    Exercise malformed JSON, unknown or missing required-for-classification
-   values, invalid timestamps, incomplete results, 401/403/429, and
+   values, invalid timestamps, incomplete results, 400/401/403/429, and
    timeout. Assert no success with partial data and no sensitive error
    details; assert that truncation evidence fails without another request.
+   With deterministic time and jitter, verify valid, absent, and malformed
+   retry/reset guidance, uncapped valid upstream waits, bounded fallback,
+   zero HTTP during cooldown, new admission after expiry, and entry isolation.
    Exit with a fully validated typed result and green CI; defer action
    service-bus checks until the client is proven.
 2. **Action red/green**: Drive the real HA service bus. Verify single and
    multi-account selection, sensor parity and account ownership, rejection
    before HTTP for non-UUID values, other same-account sensors (including
    a task sensor with `reservation_id`), or no response request, no account
-   fallback, and actionable errors with no response data (spec 005 FR-001,
+   fallback, and actionable errors with no response data, including 401
+   reauth only on the selected entry with no replay (spec 005 FR-001,
    spec 005 FR-002, spec 005 FR-005). With a single fixed cutoff, check
    past/equal-time, sent, cancelled, failed and future rows, equal future
    times, sort by instant across offsets, unchanged IDs, and a changed
    schedule on the next call (spec 005 FR-003, spec 005 FR-004).
    Exit with the full action and localized help passing CI.
 3. **Privacy and lifecycle**: Put synthetic sensitive sentinels in
-   success and error payloads. With both contact settings, check exact
-   response keys and absence from logs, exceptions (including tracebacks),
-   diagnostics and entity state. Record methods/calls to verify no
-   scheduled GET before invocation, including restart/refresh, and only
-   the scheduled-message GET during lookup (spec 005 FR-006,
+   success, HTTP 400, and malformed-response payloads. With both contact
+   settings, check exact response keys and absence of sentinels in logs,
+   exceptions (including tracebacks), diagnostics and entity state.
+   Record methods/calls to verify no
+   scheduled GET before invocation, including restart/refresh, and one
+   scheduled-message GET per admitted invocation. Verify last-entry
+   unload removes the service and subsequent dispatch makes no scheduled
+   HTTP; check zero-loaded resolver rejection separately (spec 005 FR-002,
+   spec 005 FR-006,
    spec 005 FR-007). These checks gate the corresponding client or action
    slice, not a later cleanup phase.
 
 Use focused `uv run pytest --runxfail <new-node-ids>` for each red slice;
 run `uv run pytest tests/`, `uv run ruff check custom_components/ tests/`,
 and `uv run mypy` for each checkpoint. See [quickstart.md][quickstart]
-for the expected mocked scenarios. No feature tests exist in this plan PR.
+for mocked final validation, including selected-entry-only 401 reauth.
 
 [issue]: https://github.com/tykeal/homeassistant-hospitable/issues/217
 [research]: research.md
