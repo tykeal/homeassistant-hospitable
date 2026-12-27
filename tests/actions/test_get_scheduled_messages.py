@@ -8,7 +8,7 @@ import traceback
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx2 as httpx
 import pytest
@@ -557,11 +557,15 @@ async def test_body_opt_in_changes_only_eligible_rows_and_keys(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
     respx_router: respx.Router,
-    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep the legacy snapshot, ties, and exact metadata in all lookup modes."""
-    freezer.move_to(CUTOFF)
+    from custom_components.hospitable.actions import get_scheduled_messages
+
     await loaded_config_entry_factory(hass)
+    cutoff = datetime.fromisoformat(CUTOFF)
+    clock = Mock()
+    monkeypatch.setattr(get_scheduled_messages, "datetime", clock)
     text = " \tResolved synthetic text é\n"
     rows = [
         _row(
@@ -578,8 +582,8 @@ async def test_body_opt_in_changes_only_eligible_rows_and_keys(
     ]
 
     def respond(_request: httpx.Request) -> httpx.Response:
-        """Move the wall clock during I/O; do not change the pre-I/O cutoff."""
-        freezer.move_to("2030-01-01T03:00:00Z")
+        """Move only the action clock; leave coordinator polling untouched."""
+        clock.now.return_value = datetime.fromisoformat("2030-01-01T03:00:00Z")
         return httpx.Response(200, json={"data": rows})
 
     route = respx_router.get(URL).mock(side_effect=respond)
@@ -595,9 +599,9 @@ async def test_body_opt_in_changes_only_eligible_rows_and_keys(
     expected = {"reservation_uuid": UUID, "found": True, "messages": messages}
     before = len(respx_router.calls)
     for data in (TARGET, TARGET | {"include_message": False}):
-        freezer.move_to(CUTOFF)
+        clock.now.return_value = cutoff
         assert await _call(hass, data) == expected
-    freezer.move_to(CUTOFF)
+    clock.now.return_value = cutoff
     assert await _call(hass, TARGET | {"include_message": True}) == expected | {
         "messages": [
             message | {"message": body}
