@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Wire contract and privacy tests for the scheduled-message GET."""
 
-import importlib
 import traceback
 from collections.abc import Callable
 from datetime import timedelta
@@ -12,6 +11,7 @@ import httpx2 as httpx
 import pytest
 import respx
 
+from custom_components.hospitable.api import scheduled_messages
 from custom_components.hospitable.api.const import BASE_URL
 from custom_components.hospitable.api.exceptions import (
     HospitableAuthError,
@@ -24,6 +24,7 @@ from custom_components.hospitable.api.exceptions import (
     HospitableResponseError,
     HospitableScopeError,
 )
+from custom_components.hospitable.api.scheduled_messages import ScheduledMessage
 
 UUID = "01457f95-cb44-40b0-8203-f4aad048ce1b"
 ENDPOINT = "/reservations/{uuid}/scheduled-messages"
@@ -48,11 +49,6 @@ def assert_private(
         assert sentinel not in combined
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="No typed scheduled GET (spec 005 FR-002, spec 005 FR-003, spec 005 FR-004)",
-    strict=True,
-)
 @pytest.mark.parametrize("empty", [False, True])
 async def test_wire_and_typed_metadata(
     respx_router: respx.Router,
@@ -63,10 +59,6 @@ async def test_wire_and_typed_metadata(
     empty: bool,
 ) -> None:
     """Read the complete array via one authenticated GET and keep only metadata."""
-    from custom_components.hospitable.api.scheduled_messages import (  # type: ignore[import-not-found, import-untyped, unused-ignore]
-        ScheduledMessage,
-    )
-
     rows = [
         ROW
         | dict(zip(("guest", "message", "unknown"), SENTINELS, strict=True))
@@ -106,11 +98,6 @@ async def test_wire_and_typed_metadata(
         assert sentinel not in repr(result) + caplog.text
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="No strict scheduled response parser (spec 005 FR-003, spec 005 FR-005)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "payload", "headers"),
     [
@@ -175,11 +162,6 @@ async def test_malformed_or_partial(
     assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="No safe scheduled error handling (spec 005 FR-005, spec 005 FR-006)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "reason", "error"),
     [
@@ -224,11 +206,6 @@ async def test_safe_typed_failures(
     assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="No per-client scheduled cooldown (spec 005 FR-005, spec 005 FR-007)",
-    strict=True,
-)
 @pytest.mark.parametrize("header", ["1800", "Tue, 01 Jan 2030 00:30:00 GMT"])
 async def test_authoritative_cooldown(
     respx_router: respx.Router,
@@ -239,10 +216,6 @@ async def test_authoritative_cooldown(
     header: str,
 ) -> None:
     """Honor seconds and HTTP-date Retry-After without capping the delay."""
-    scheduled_messages = importlib.import_module(
-        "custom_components.hospitable.api.scheduled_messages"
-    )
-
     clock = 100.0
     monkeypatch.setattr(scheduled_messages, "monotonic", lambda: clock)
     monkeypatch.setattr(scheduled_messages, "utc_timestamp", lambda: 1893456000.0)
@@ -273,11 +246,6 @@ async def test_authoritative_cooldown(
     assert len(respx_router.calls) == route.call_count == 3
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="No scheduled throttle escalation/reset (spec 005 FR-005, spec 005 FR-007)",
-    strict=True,
-)
 async def test_fallback_cooldown(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -286,10 +254,6 @@ async def test_fallback_cooldown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Fall back on missing or malformed hints and clear escalation on success."""
-    scheduled_messages = importlib.import_module(
-        "custom_components.hospitable.api.scheduled_messages"
-    )
-
     clock = 100.0
     monkeypatch.setattr(scheduled_messages, "monotonic", lambda: clock)
     monkeypatch.setattr(scheduled_messages, "uniform", lambda low, high: high)

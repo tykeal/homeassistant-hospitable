@@ -23,14 +23,8 @@ from custom_components.hospitable.api.const import (
     USER_PATH,
 )
 from custom_components.hospitable.api.exceptions import (
-    HospitableAuthError,
     HospitableConnectionError,
-    HospitableForbiddenError,
-    HospitableNotFoundError,
-    HospitableRateLimitError,
-    HospitableRequestValidationError,
     HospitableResponseError,
-    HospitableScopeError,
 )
 from custom_components.hospitable.api.models import (
     HospitableAccount,
@@ -48,27 +42,18 @@ from custom_components.hospitable.api.reservations import (
 )
 from custom_components.hospitable.api.responses import (
     assert_include,
-    parse_error_envelope,
+    legacy_status_error,
     resolve_last_page,
     validate_list_envelope,
 )
-from custom_components.hospitable.api.retry import parse_retry_after
+from custom_components.hospitable.api.responses import classify_403 as classify_403
+from custom_components.hospitable.api.scheduled_messages import (
+    ScheduledMessage,
+    ScheduledMessageLookup,
+)
 from custom_components.hospitable.api.tasks import build_tasks_params
 
 QueryValue = str | int | float | bool | None | list[str]
-
-
-def classify_403(
-    body: dict[str, Any] | None,
-) -> type[HospitableScopeError] | type[HospitableForbiddenError]:
-    """Classify a 403 body into scope or ordinary forbidden errors."""
-    if body:
-        reason = str(
-            body.get("reason_phrase") or body.get("message") or body.get("error") or ""
-        )
-        if "scope" in reason.casefold():
-            return HospitableScopeError
-    return HospitableForbiddenError
 
 
 class HospitableApiClient:
@@ -85,7 +70,39 @@ class HospitableApiClient:
         self._token_provider = token_provider
         self._http = http_client
         self._base_url = base_url.rstrip("/")
+        self._scheduled_messages = ScheduledMessageLookup()
         self.last_trace_id: str | None = None
+
+    async def _request_get(
+        self,
+        path: str,
+        *,
+        params: Mapping[str, QueryValue] | None = None,
+        follow_redirects: bool | None = None,
+    ) -> httpx.Response:
+        """Return the original response from the authenticated GET transport."""
+        return await self._http.get(
+            f"{self._base_url}{path}",
+            params=params,
+            headers=await build_auth_headers(self._token_provider),
+            follow_redirects=(
+                httpx.USE_CLIENT_DEFAULT
+                if follow_redirects is None
+                else follow_redirects
+            ),
+        )
+
+    async def _request_schedule(self, path: str) -> httpx.Response:
+        """Issue exactly one schedule GET, without following redirects."""
+        return await self._request_get(path, follow_redirects=False)
+
+    async def get_scheduled_messages(
+        self, reservation_uuid: str
+    ) -> tuple[ScheduledMessage, ...]:
+        """Retrieve complete scheduled-message metadata for the selected account."""
+        return await self._scheduled_messages.get(
+            reservation_uuid, self._request_schedule
+        )
 
     async def _get(
         self, path: str, *, params: Mapping[str, QueryValue] | None = None
@@ -115,11 +132,7 @@ class HospitableApiClient:
             HospitableResponseError: The body was not valid JSON.
         """
         try:
-            response = await self._http.get(
-                f"{self._base_url}{path}",
-                params=params,
-                headers=await build_auth_headers(self._token_provider),
-            )
+            response = await self._request_get(path, params=params)
         except httpx.RequestError as exc:
             raise HospitableConnectionError(
                 "Could not reach the Hospitable API", endpoint=path
@@ -144,61 +157,7 @@ class HospitableApiClient:
 
     def _raise_for_status(self, response: httpx.Response, path: str) -> None:
         """Translate HTTP failures into typed Hospitable errors."""
-        body: dict[str, Any] | None
-        try:
-            parsed = response.json()
-        except ValueError:
-            parsed = None
-        body = parsed if isinstance(parsed, dict) else None
-        trace_id = response.headers.get("x-hospitable-trace")
-        if response.status_code == 401:
-            raise HospitableAuthError(
-                "Hospitable token was rejected",
-                status=401,
-                endpoint=path,
-                trace_id=trace_id,
-            )
-        if response.status_code == 403:
-            error_type = classify_403(body)
-            raise error_type(
-                "Hospitable request is forbidden",
-                status=403,
-                endpoint=path,
-                trace_id=trace_id,
-            )
-        if response.status_code == 404:
-            raise HospitableNotFoundError(
-                "Hospitable resource was not found",
-                status=404,
-                endpoint=path,
-                trace_id=trace_id,
-            )
-        if response.status_code == 400:
-            # A 400 carries the SAME Laravel envelope the message-send
-            # 422 does, so the shared parser serves both rather than a
-            # second, divergent one appearing (FR-045).
-            envelope = parse_error_envelope(body)
-            raise HospitableRequestValidationError(
-                envelope.reason_phrase or "Hospitable rejected the request",
-                field_messages=envelope.field_messages(),
-                status=400,
-                endpoint=path,
-                trace_id=trace_id,
-            )
-        if response.status_code == 429:
-            retry_after = parse_retry_after(response.headers.get("Retry-After"))
-            raise HospitableRateLimitError(
-                "Hospitable rate limit reached",
-                retry_after=retry_after,
-                endpoint=path,
-                trace_id=trace_id,
-            )
-        raise HospitableConnectionError(
-            "Hospitable API request failed",
-            status=response.status_code,
-            endpoint=path,
-            trace_id=trace_id,
-        )
+        raise legacy_status_error(response, path)
 
     async def get_reservation(
         self,
