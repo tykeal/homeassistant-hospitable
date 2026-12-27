@@ -57,6 +57,41 @@ def select_explicit_target(
     return chosen
 
 
+def select_marker_target(
+    rows: Sequence[ScheduledMessage], markers: Sequence[str], cutoff: Fraction
+) -> ScheduledMessage:
+    """Require one provable all-marker match and a unique ID over all rows."""
+    matches: list[ScheduledMessage] = []
+    for row in rows:
+        if not _pending_after(row, cutoff):
+            continue
+        body = _readable_body(row)
+        if body is None:
+            raise PlaceholderPreparationError(
+                "Could not read all pending message text. "
+                "Check the message in Hospitable."
+            )
+        if all(marker in body for marker in markers):
+            matches.append(row)
+    if not matches:
+        raise PlaceholderPreparationError(
+            "No pending message contains all markers. "
+            "Check the reservation and markers."
+        )
+    if len(matches) != 1:
+        raise PlaceholderPreparationError(
+            "Found multiple pending messages with all markers. "
+            "Specify a fresh lookup ID or use unique markers."
+        )
+    chosen = matches[0]
+    if sum(row.id == chosen.id for row in rows) != 1:
+        raise PlaceholderPreparationError(
+            "The matched message ID is not unique. "
+            "Check the pending schedule in Hospitable."
+        )
+    return chosen
+
+
 def apply_literal_replacements(body: str, pairs: Sequence[tuple[str, str]]) -> str:
     """Apply each non-overlapping occurrence found in the unchanged body."""
     spans: list[tuple[int, int, str]] = []

@@ -6,6 +6,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from custom_components.hospitable.actions.scheduled_message_placeholders import (
+    select_marker_target,
+)
 from custom_components.hospitable.api.scheduled_messages import (
     ScheduleMode,
     exact_utc_seconds,
@@ -27,11 +30,6 @@ _SUBSET = _EARLIER | {"message": "<ONE> <two>"}
 _TERMINAL = _EARLIER | {"failed": True, "message": None}
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="T020 / spec 007 FR-006, FR-007: provably unique marker selection absent",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("changes", "guide"),
     [
@@ -60,10 +58,6 @@ def test_marker_selection_requires_proof_across_the_snapshot(
     changes: list[dict[str, object]], guide: str | None
 ) -> None:
     """Require one all-marker match, ignoring only terminal or due bodies."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (  # type: ignore[attr-defined]
-        select_marker_target,
-    )
-
     rows = tuple(
         parse_schedule_row(_ROW | change, mode=ScheduleMode.REPLACEMENT)
         for change in changes
