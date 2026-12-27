@@ -98,6 +98,15 @@ A selected-account 404 or access error must not query the other account.
 
 <!-- markdownlint-enable MD013 -->
 
+T028 remains unchecked solely because SC-003 was not verified with five
+automation authors. [Final integration CI][integration-ci] and the
+[mocked quickstart][mocked-quickstart], including selected-account-only
+401 reauthentication without replay or fallback, both passed. T029 records
+the completed work without claiming that SC-003 passed.
+
+[integration-ci]: https://github.com/tykeal/homeassistant-hospitable/pull/224#issuecomment-8125277847
+[mocked-quickstart]: https://github.com/tykeal/homeassistant-hospitable/pull/224#issuecomment-8125282841
+
 ## Dependencies and execution order
 
 ```text
