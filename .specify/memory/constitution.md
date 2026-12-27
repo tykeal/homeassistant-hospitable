@@ -7,13 +7,9 @@ SPDX-License-Identifier: MIT
 <!--
   Sync Impact Report
   ==================================================
-  Version change: 1.1.2 → 1.2.0
-  Change type: MINOR - materially expanded guidance. This amendment
-  adds new stack mandates (`httpx2`, `probatio`, `pytest-homeassistant`,
-  `-p no:respx`) and new prohibitions (no `httpx`/`voluptuous` imports
-  in production code, no inline `# type: ignore` in
-  `custom_components/`, a tightly scoped `follow_imports = "skip"`
-  exception). No principle is added, removed, renamed, or renumbered.
+  Version change: 1.2.0 → 1.2.1
+  Change type: PATCH - documents existing enforcement without changing
+  local hook requirements, CI configuration, or merge policy.
 
   Report scope: this block describes ONLY the most recent amendment.
   It is overwritten on every amendment; the full amendment history is
@@ -21,112 +17,50 @@ SPDX-License-Identifier: MIT
 
   Why this amendment exists
   -------------------------------------------------
-  Home Assistant 2026.11 replaced `httpx` with `httpx2` and
-  `voluptuous` with `probatio`. Core calls `httpx2.alias_httpx()` and
-  `probatio.compat.install_as_voluptuous()` at import time, types
-  `data_schema` as `probatio.Schema`, and returns an `httpx2` client
-  from `get_async_client`. The test plugin moves from
-  `pytest-homeassistant-custom-component` to `pytest-homeassistant`,
-  which is versioned with core. `respx` keeps working because its
-  `import httpx` resolves to `httpx2` through Home Assistant's alias,
-  but its pytest plugin imports the real `httpx` before Home Assistant
-  loads, which makes `alias_httpx()` raise; it MUST be disabled with
-  `-p no:respx`. Because `respx`'s annotations reference the real
-  `httpx` package, mypy needs a `follow_imports = "skip"` override for
-  `respx`. The constitution still named `httpx` and
-  `pytest-homeassistant-custom-component` as mandated stacks, and the
-  Principle IV REUSE list still named `.grype.yaml`, which PR #151
-  deleted and removed from `REUSE.toml`.
+  Analyzer finding C2 for #232 identified stale local-only wording:
+  `.pre-commit-config.yaml` enables both local hooks and skips both
+  only in pre-commit.ci; `.github/workflows/type-quality-gates.yaml`
+  enforces both in a separate GitHub Actions job.
 
   Modified sections:
-    - Principle II (API Client Design)
-      - Outbound HTTP is exercised through `httpx2` and mocked with
-        `respx`, which patches `httpx2` via Home Assistant's `httpx`
-        alias.
-    - Principle IV (Licensing & Attribution Standards)
-      - The Apache-2.0 `REUSE.toml`-covered path list now matches
-        `REUSE.toml`: `.grype.yaml` removed; `tests/fixtures/**` and
-        `releasenotes/notes/*.yaml` added. Its replacement,
-        `.github/grype-declared-dependencies.txt`, carries inline SPDX
-        headers and is intentionally not listed.
-    - Additional Constraints → Dependency Management
-      - HTTP stack is `httpx2` and validation stack is `probatio`, as
-        supplied by Home Assistant core; production code MUST NOT
-        import `httpx` or `voluptuous`.
-    - Additional Constraints → Test Stack
-      - `pytest-homeassistant` replaces
-        `pytest-homeassistant-custom-component`; respx's pytest plugin
-        MUST be disabled with `-p no:respx`.
-    - Additional Constraints → Static Analysis Settings
-      - Inline `# type: ignore` markers are PROHIBITED in
-        `custom_components/`; Principle XII red-phase ignores remain
-        allowed in test files only.
-      - `follow_imports = "skip"` overrides are permitted only for a
-        third-party test library whose annotations target a module
-        Home Assistant aliases at runtime (currently `respx`), and MUST
-        NOT cover `custom_components` or `tests` modules.
-    - Principle XII was re-read for consistency: its `# type: ignore`
-      guidance concerns red-phase test imports only and does not
-      conflict with the new production-code prohibition; it is
-      unchanged.
+    - Principle V (Pre-Commit Integrity): distinguishes mandatory local
+      hooks, pre-commit.ci skips, and the separate CI job; updates the
+      rationale so it no longer describes local hooks as the only
+      automated check.
+    - Additional Constraints → Continuous Integration: lists the
+      existing `mypy and aislop` job alongside the pre-commit.ci run.
 
   Added sections: None.
 
   Removed sections: None.
 
-  Renumbered principles: None.
+  Renamed or renumbered principles: None.
 
   Outgoing-report preservation check
   -------------------------------------------------
-  Per Governance, the outgoing v1.1.2 report was inspected for
-  still-open TODOs, deferred-scope research, or operational notes. It
-  contained none: its only substantive content (webhook, OAuth, and
-  rate-limit findings) had already been relocated to
-  `specs/001-hospitable-ha-integration/research.md`. Nothing further
+  The outgoing v1.2.0 report was checked for open TODOs, deferred
+  research, and operational notes. Its Home Assistant 2026.11
+  migration was completed in PR #153 (merge `d532925`), including the
+  minimum-version bump and release note (`c221eb9`). The current
+  initial release note retains that minimum. No outstanding material
   needed relocating.
 
   Template propagation status
   -------------------------------------------------
-  All five files in .specify/templates/ were re-opened and inspected
-  for this amendment and searched for `httpx`, `voluptuous`,
-  `probatio`, `respx`, `pytest-homeassistant`, `grype`, and
-  `type: ignore`. Findings, stated as checked rather than assumed:
+  All five `.specify/templates/*.md` files were re-read for this
+  amendment. No C2-related template drift was found:
 
-    - .specify/templates/plan-template.md — CHECKED, no change needed.
-      Its Technical Context fields ("Primary Dependencies", "Testing")
-      are generic placeholders, and its Constitution Check delegates
-      gates via "[Gates determined based on constitution file]". It
-      names no HTTP, validation, or test-plugin library.
-    - .specify/templates/tasks-template.md — CHECKED, no change needed.
-      Its project overlay mentions `# type: ignore[import-not-found]`
-      only for red-phase deferred imports in tests (Tests note, User
-      Story 1 test note, "Within Each User Story"), which remains
-      permitted. It names no HTTP, validation, or test-plugin library.
-    - .specify/templates/spec-template.md — CHECKED, no change needed.
-      Technology-agnostic feature-spec boilerplate; none of the
-      searched terms appear.
-    - .specify/templates/checklist-template.md — CHECKED, no change
-      needed. Sample-item scaffold; none of the searched terms appear.
-    - .specify/templates/constitution-template.md — CHECKED, no change
-      needed. Unfilled upstream scaffold with placeholder principles,
-      governance, and version fields; none of the searched terms
-      appear.
+    - `plan-template.md`: derives the gates from the constitution.
+    - `tasks-template.md`: mentions mypy for red-phase imports without
+      restricting where it runs.
+    - `spec-template.md`: does not prescribe CI or hook enforcement.
+    - `checklist-template.md`: sample items name neither gate.
+    - `constitution-template.md`: generic scaffold names neither gate.
 
-  Migration plan: This amendment deliberately lands ahead of the code
-  migration, which PR #153 MUST complete before it merges. Until then
-  `main` still uses `httpx`, `voluptuous`, and
-  `pytest-homeassistant-custom-component`, and is knowingly out of
-  step with this constitution. PR #153 MUST move production code from
-  `voluptuous` to `probatio` and from `httpx` to `httpx2` without any
-  inline `# type: ignore` in `custom_components/`; switch the test
-  plugin to `pytest-homeassistant`; run pytest with `-p no:respx`; add
-  the `[[tool.mypy.overrides]] module = ["respx", "respx.*"]` entry
-  with `follow_imports = "skip"`; raise the minimum supported Home
-  Assistant version in `hacs.json` from 2026.8.0 to 2026.11.0, the
-  first release that ships `httpx2` and `probatio`, with the reno
-  release note the Home Assistant Compatibility constraint requires;
-  and update README and AGENTS.md. This constitution amendment
-  carries no code changes.
+  Migration plan: Not applicable; no code or configuration changes.
+
+  Deferred follow-up: Correct spec 007 artifacts in a separate PR for
+  #232. No constitution placeholders were deferred.
   ==================================================
 -->
 
@@ -381,14 +315,16 @@ maintainer and several AI agents both touch.
   - **Licensing** — `reuse`.
   - **Spelling** — `codespell` (allowed words: `hass`, `checkin`,
     `astroid`).
-  - **Agent output review** — the local `aislop ci` hook.
-- **`mypy` and `aislop` are enforced locally only.** No workflow runs
-  `pre-commit`; enforcement in CI comes from the pre-commit.ci app, and
-  `.pre-commit-config.yaml` sets `ci: skip: [mypy, aislop]`. A
-  contributor who skips local pre-commit will therefore NOT be caught
-  by CI for a type error or an agent-output violation. This makes the
-  local run of these two hooks mandatory in practice as well as in
-  principle.
+  - **Agent output review** — the `aislop` hook runs `aislop ci`.
+- **`mypy` and `aislop` MUST pass locally and are also enforced in CI.**
+  `.pre-commit-config.yaml` sets `ci: skip: [mypy, aislop]` for
+  pre-commit.ci only. The separate `mypy and aislop` job in
+  `.github/workflows/type-quality-gates.yaml` runs mypy on tracked
+  Python files in the locked uv project environment when Python files
+  and both `pyproject.toml` and `uv.lock` are present. Otherwise it
+  falls back to `pre-commit run mypy --all-files`. The same job runs
+  `pre-commit run aislop --all-files`. CI does not replace the
+  mandatory local hooks.
 - Contributors MUST NOT claim enforcement from hooks that are commented
   out in `.pre-commit-config.yaml` (currently `validate-pyproject`,
   `double-quote-string-fixer`, `pretty-format-json`, `write-good`,
@@ -411,11 +347,11 @@ that matter most before they reach a user's Home Assistant instance: a
 leaked Hospitable token caught by `detect-private-key`, a guest-PII
 logging mistake caught in review of a clean diff, an un-headered file
 caught by `reuse`. Because a single maintainer merges most changes,
-these hooks are effectively the second reviewer. Bypassing them removes
-the only automated check standing between a mistake and a published
-HACS release. Enumerating exactly which hooks are active — and refusing
-to claim the ones that are not — keeps this document honest and keeps
-contributors from relying on protection that does not exist.
+these hooks provide an automated check before changes are pushed.
+Bypassing them removes that early check even where CI enforces the same
+gate. Enumerating exactly which hooks are active — and refusing
+to claim the ones that are not — keeps contributors from relying on
+protection that does not exist.
 
 ### VI. Agent Co-Authorship & DCO Requirements (NON-NEGOTIABLE)
 
@@ -974,9 +910,10 @@ structurally impossible rather than merely discouraged.
   defined in Principle IV.
 - **Continuous Integration**: The `build-test`, `validate`, `codeql`,
   and `semantic-pull-request` workflows MUST pass on every pull
-  request, as MUST the pre-commit.ci run (subject to the `mypy` and
-  `aislop` skips noted in Principle V). The `openssf-scorecard`
-  workflow is NOT a pull-request gate: it declares only
+  request, as MUST the pre-commit.ci run and the separate
+  `mypy and aislop` job in the `Type and Quality Gates` workflow.
+  The pre-commit.ci skips do not apply to the separate job (Principle V).
+  The `openssf-scorecard` workflow is NOT a pull-request gate: it declares only
   `workflow_dispatch`, `branch_protection_rule`, `schedule` (weekly),
   and `push` to `main` triggers. Its score regressions MUST still be
   addressed, but they are detected after merge rather than blocking it.
@@ -1074,4 +1011,4 @@ structurally impossible rather than merely discouraged.
 - Use `AGENTS.md` for day-to-day runtime development guidance that
   supplements, but never overrides, this constitution.
 
-**Version**: 1.2.0 | **Ratified**: 2026-08-06 | **Last Amended**: 2026-11-07
+**Version**: 1.2.1 | **Ratified**: 2026-08-06 | **Last Amended**: 2026-12-27
