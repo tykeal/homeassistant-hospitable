@@ -135,9 +135,13 @@ implementation or release work in PLAN.
 
 ### Future implementation phases (not executed by PLAN)
 
-For each behavioral increment below, first write a tests-only
-`strict=True` XFAIL commit with `raises=` and a requirement-specific
-reason. Scope `--runxfail` to new nodes and prove the intended failure;
+For each behavioral increment below, keep existing passing controls
+active and add any new passing controls in a separate tests-only,
+non-XFAIL checkpoint. Push the C2b lifecycle controls after C2a green
+and require full CI on that exact head before C2b red. The tests-only
+red commit contains only genuinely failing tests marked `strict=True`
+XFAIL with `raises=` and a requirement-specific reason. Scope
+`--runxfail` to the new red nodes and prove the intended failure. The
 ordinary local suite and hooks must pass. Push red **alone** as the
 implementation PR head and wait for full CI on that exact head. Then
 push the separate green commit, removing the satisfied markers and
@@ -153,7 +157,7 @@ before proceeding. No manual validation before green CI.
 | --- | --- | --- | --- |
 | A. Client first (spec 007 FR-002, FR-006, FR-009–FR-012) | Mock the real HTTP boundary for mode-aware body parsing and complete metadata; prove private request scoping, admission/cooldown and replacement confirmation, including exact time and status/error classification. | Exact-head full CI for red and green; spec 005/006 client regressions green; prove no retries, no payload/transport leaks and no changed default metadata behavior before dependent HA work starts. | Registry lifecycle, account/reauth and full script-to-provider tests require HA actions. |
 | B. Lookup opt-in (spec 007 FR-001, FR-002, FR-005, FR-012, FR-013) | Wire the strict schema and allowlist projection in the GET-only registry action; test omitted/false/true, malformed body isolation, safe errors and legacy targeting. | Exact-head full CI for red and green; existing request and response compatibility and unchanged lifecycle verified locally. | Cross-action metadata-only lookup → edit needs the replacement action. |
-| C. Replacement (spec 007 FR-003–FR-013) | Test pure selection and literal transformation before production helpers, then registry/schema, pinned account, fresh submission cutoff, outcome mapping and action help. | Exact-head full CI for each red/green slice; mocked registry matrix proves no write on any precondition failure, one text-only write on admission and no response data. | Full cross-action script, trace boundary and adjacent-message scenarios run at D. |
+| C. Replacement (spec 007 FR-003–FR-013) | Test pure selection and literal transformation before production helpers, then registry/schema, pinned account, fresh submission cutoff, outcome mapping and action help. | Exact-head full CI for each red/green slice and the preceding C2b passing lifecycle controls; mocked registry matrix proves no write on any precondition failure, one text-only write on admission and no response data. | Full cross-action script, trace boundary and adjacent-message scenarios run at D. |
 | D. Integrated validation (spec 007 SC-001–SC-004) | Run deferred end-to-end script/registry scenarios and documentation checks; exercise synthetic author/help validation after green CI. | Exact-head full CI, no remaining red markers or stale ignores from this feature, full quickstart matrix and no privacy/compatibility regressions. | None. Any behavior fix uses its own strict-XFAIL red and green commits. |
 
 ## Complexity Tracking

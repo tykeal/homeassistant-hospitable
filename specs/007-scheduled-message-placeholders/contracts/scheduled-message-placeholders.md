@@ -22,6 +22,10 @@ lookup as a whole; it does not affect metadata-only lookup. Do not
 inspect ineligible bodies or change grouping, ordering, `found: false`,
 empty or error semantics.
 
+Omitted, `false` and `true` all share the selected account's standalone
+read cooldown. Changing `include_message` cannot bypass it. That cooldown
+is separate from schedule updates, and other loaded accounts are unaffected.
+
 ## `hospitable.replace_scheduled_message_placeholders`
 
 No response data (`SupportsResponse.NONE`). No immediate send,
@@ -114,14 +118,28 @@ write but does not lock or version it. Do not rely on API edits
 continuing to track reservation or rule changes; the public API does
 not document that behavior.
 
+The preflight GET and PATCH share the selected account's update cooldown
+with [spec 006 edit and reschedule](../../006-scheduled-message-updates/contracts/scheduled-message-updates.md).
+Neither uses the standalone lookup's read cooldown. Check the applicable
+cooldown before request preparation and again after awaited authentication,
+before dispatch. If the update cooldown starts between the GET and PATCH,
+submit no update. Other loaded accounts remain independent.
+
 ### Error guidance
+
+Every failure before PATCH dispatch must state **no update submitted** and
+attempt zero writes. This includes invalid input, account binding failure,
+an unusable schedule read, selection or replacement preparation failure,
+and failed admission (for example, stale runtime, cooldown, or a due
+message). This is distinct from a dispatched PATCH that was rejected or
+whose outcome could not be confirmed.
 
 | Outcome | Caller guidance |
 | --- | --- |
 | Local validation, unavailable account/target or failed schedule check | No update submitted. Check the account, reservation, fields or a fresh lookup ID, as appropriate. |
 | No match, ambiguity or unreadable eligible body | No update submitted. Check reservation and markers for no match; specify a fresh lookup ID or unique markers for ambiguity. If body evidence cannot be read, check the relevant scheduled message in Hospitable. |
 | Missing marker, overlap, duplicate target ID, due time, or blank output | No update submitted. Check the selected schedule or provide non-overlapping markers that leave a nonblank body. |
-| Credential rejected (401) or access/capability denied (403) | Reauthenticate only the selected entry on credential rejection; for denial, check account access instead. Report whether rejection occurred on the read (nothing submitted) or write. |
+| Credential rejected (401) or access/capability denied (403) | Reauthenticate only the selected entry on credential rejection; for denial, check account access instead. Report whether rejection occurred on the read (no update submitted) or the dispatched write. |
 | Rate limited (429) or local cooldown | Give safe remaining wait for the selected account. No write on read throttle or local admission failure; if the write was dispatched and rate limited, state that it was rejected. Never replay. |
 | Definite PATCH rejection (400/404) | Check the inputs and pending schedule in the selected account. A generic rejection is not proof of delivery or terminal state. |
 | Indeterminate after dispatch | Check the message in Hospitable before another edit. Do not claim nothing changed. Includes transport loss, unexpected status and invalid, mismatched or no-longer-future confirmation. |

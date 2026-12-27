@@ -36,6 +36,14 @@ the registry's schema-error debug path that the integration can avoid.
 Home Assistant's separate tracing and service-event facilities are not
 redacted by the integration; keep synthetic traces local.
 
+For every replacement failure before PATCH dispatch, assert both sanitized
+caller-visible guidance that **no update was submitted** and zero PATCH
+requests. Apply this to input, account binding, the schedule read, target
+selection, literal edit preparation and final admission. For input or
+binding failures, also assert zero GETs. Compare with a definite rejection
+and an indeterminate confirmation after a dispatched PATCH; neither is an
+unsubmitted update.
+
 ## Mocked validation scenarios
 
 | Scenario | Expected outcome |
@@ -58,7 +66,57 @@ redacted by the integration; keep synthetic traces local.
 
 See [data model](data-model.md) for precise state boundaries and the
 [action contract](contracts/scheduled-message-placeholders.md) for
-response and error rules. After green CI, use a mocked schedule and
-the action help for the spec 007 SC-003 test: at least four of five
-automation authors complete the correct edit on their first attempt
-within two minutes and explain what to do if confirmation fails.
+response and error rules.
+
+## Synthetic author check
+
+After green CI, run the same exercise independently with five Home
+Assistant automation authors. Use the Developer Tools **Actions** UI
+and installed action help for the implementation under test. No live
+account or private message text.
+
+1. Before each author, start from a fresh mock session with one loaded
+   synthetic account, empty request history and clear cooldowns. Freeze
+   UTC at `2030-01-01T12:00:00Z` and reset the mock monotonic clock to
+   zero. Mock a complete HTTP 200 schedule (`data` array) at
+   `GET /v2/reservations/{uuid}/scheduled-messages` for reservation
+   `11111111-2222-4333-8444-555555555555` with these two rows. Both have
+   `timezone: UTC`, `failed: false`, `sent_at: null` and
+   `cancelled_at: null`.
+
+   | `id` | `scheduled_for` | `message` |
+   | --- | --- | --- |
+   | `mock-target` | `2030-01-01T13:00:00Z` | `Hello! Item: <ITEM>. Thanks.` |
+   | `mock-neighbor` | `2030-01-01T14:00:00Z` | `Reminder: <ITEM>.` |
+
+   Mock `PATCH /v2/scheduled-messages/{id}` for either row with HTTP 200
+   and the updated typed row in `data`, preserving its metadata. Record
+   requests, simulate updating only the addressed row, and reject unmatched
+   requests without network access. Restore the original bodies and send
+   times, clear prior inputs and traces, and reset routes, counters and
+   clocks between authors.
+2. With the UI ready but no prefilled call, hand each author the same
+   prompt: “For reservation `11111111-2222-4333-8444-555555555555`,
+   replace `<ITEM>` with the exact text `0007` in `mock-target` only.
+   Leave the rest of the message and its send time unchanged.” Point them
+   to the installed action help but do not give them a filled example or
+   coach them. Start a separate elapsed-time stopwatch when they receive
+   the prompt and can use the UI. Stop when their first replacement call
+   returns, or at 120 seconds if it has not completed. Only the first
+   submitted replacement call counts; reading help or using lookup is
+   not an attempt.
+3. Score the edit as correct only if that call confirms within 120 seconds
+   and the mock records exactly one PATCH to `mock-target` with JSON
+   `{"message": "Hello! Item: 0007. Thanks."}`, the original send instant,
+   an unchanged neighbor, and no other writes or sends.
+4. Ask each author, without prompting the answer: “The write was submitted
+   but the result could not be confirmed. What would you do before trying
+   another edit?” Score the answer separately from the timer. It passes
+   only if they would check the scheduled message in Hospitable before
+   attempting another edit, without assuming no change or blindly retrying.
+   This is a question only; do not contact Hospitable.
+
+Record elapsed time, first-edit result and recovery answer result for each
+author without private data. Spec 007 SC-003 passes only when at least
+four of five pass both parts. With fewer than five, report **unverified**,
+not passed; with five and fewer than four joint passes, report **not met**.
