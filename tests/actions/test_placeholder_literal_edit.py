@@ -4,12 +4,11 @@
 
 import pytest
 
-
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="T015 / spec 007 FR-008: literal nonrecursive edit is not implemented",
-    strict=True,
+from custom_components.hospitable.actions.scheduled_message_placeholders import (
+    apply_literal_replacements,
 )
+
+
 @pytest.mark.parametrize(
     ("body", "pairs", "expected"),
     [
@@ -26,18 +25,9 @@ def test_literal_edit_preserves_unmatched_text(
     body: str, pairs: tuple[tuple[str, str], ...], expected: str
 ) -> None:
     """Replace every original occurrence, preserving case and literal values."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (  # type: ignore[import-not-found, import-untyped, unused-ignore]
-        apply_literal_replacements,
-    )
-
     assert apply_literal_replacements(body, pairs) == expected
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="T015 / spec 007 FR-008: unsafe original span validation is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("body", "pairs"),
     [
@@ -52,10 +42,6 @@ def test_literal_edit_rejects_unsafe_result(
     body: str, pairs: tuple[tuple[str, str], ...]
 ) -> None:
     """Reject intersecting original spans, blank output, and missing markers."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (
-        apply_literal_replacements,
-    )
-
     with pytest.raises(ValueError) as exc:
         apply_literal_replacements(body, pairs)
     assert "synthetic-value" not in str(exc.value)

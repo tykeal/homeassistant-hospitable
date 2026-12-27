@@ -6,6 +6,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from custom_components.hospitable.actions.scheduled_message_placeholders import (
+    select_explicit_target,
+)
 from custom_components.hospitable.api.scheduled_messages import (
     ScheduleMode,
     exact_utc_seconds,
@@ -24,18 +27,9 @@ _ROW = {
 }
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="T014 / spec 007 FR-006: explicit selection is not implemented",
-    strict=True,
-)
 @pytest.mark.parametrize("neighbor_body", ["[CODE] [TIME]", None, 7])
 def test_explicit_selection_ignores_unrelated_bodies(neighbor_body: object) -> None:
     """Keep the exact chosen ID and distinguish a fraction above the cutoff."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (  # type: ignore[import-not-found, import-untyped, unused-ignore]
-        select_explicit_target,
-    )
-
     chosen = parse_schedule_row(
         _ROW | {"scheduled_for": "2030-01-02T00:00:00.00000001Z"},
         mode=ScheduleMode.REPLACEMENT,
@@ -47,11 +41,6 @@ def test_explicit_selection_ignores_unrelated_bodies(neighbor_body: object) -> N
     assert select_explicit_target((neighbor, chosen), _ID, _MARKERS, _CUTOFF) is chosen
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="T014 / spec 007 FR-006: explicit rejection is not implemented",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "changes",
     [
@@ -69,10 +58,6 @@ def test_explicit_selection_ignores_unrelated_bodies(neighbor_body: object) -> N
 )
 def test_explicit_invalid_target_never_falls_back(changes: dict[str, object]) -> None:
     """Reject stale or unusable evidence despite another valid marker match."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (
-        select_explicit_target,
-    )
-
     invalid = parse_schedule_row(_ROW | changes, mode=ScheduleMode.REPLACEMENT)
     alternate = parse_schedule_row(
         _ROW | {"id": "alternate"}, mode=ScheduleMode.REPLACEMENT
@@ -86,11 +71,6 @@ def test_explicit_invalid_target_never_falls_back(changes: dict[str, object]) ->
     assert exc.value.__context__ is None
 
 
-@pytest.mark.xfail(
-    raises=ModuleNotFoundError,
-    reason="T014 / spec 007 FR-006: whole-snapshot ID uniqueness is not enforced",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "changes",
     [
@@ -100,10 +80,6 @@ def test_explicit_invalid_target_never_falls_back(changes: dict[str, object]) ->
 )
 def test_explicit_id_must_be_unique_even_in_history(changes: dict[str, object]) -> None:
     """Count duplicate exact IDs even when an occurrence is already terminal."""
-    from custom_components.hospitable.actions.scheduled_message_placeholders import (
-        select_explicit_target,
-    )
-
     first = parse_schedule_row(_ROW, mode=ScheduleMode.REPLACEMENT)
     duplicate = parse_schedule_row(_ROW | changes, mode=ScheduleMode.REPLACEMENT)
     with pytest.raises(ValueError):
