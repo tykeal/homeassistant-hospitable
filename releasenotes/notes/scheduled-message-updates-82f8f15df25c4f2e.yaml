@@ -1,0 +1,9 @@
+---
+features:
+  - |
+    Automations can change only the text of a pending message with
+    `hospitable.edit_scheduled_message`, or move only its send time with
+    `hospitable.reschedule_scheduled_message`. These independent actions use
+    Hospitable's published personal access token support for scheduled-message
+    updates. Rescheduling requires a verified reservation-local time. Neither
+    action sends immediately or retries automatically.
