@@ -90,6 +90,12 @@ client or coordinators). Keep cooldown state on the loaded entry rather
 than on a short-lived write client. Keep action input/UX, wall-clock
 validation, and transport evidence at their respective boundaries.
 
+Extend `ScheduledMessage` and `_parse_row` in
+`custom_components/hospitable/api/scheduled_messages.py` to retain the
+already validated `timezone` internally. Carry the verified zone from the
+matching preflight row into reschedule confirmation. Do not add it to
+the existing lookup response.
+
 `httpx2` logs the request URL at INFO. Scope transport log sanitization
 to these action requests (including the preflight); suppress or redact
 unsafe transport records without silencing unrelated clients or

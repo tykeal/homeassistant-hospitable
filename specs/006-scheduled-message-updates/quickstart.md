@@ -18,6 +18,8 @@ uv run mypy
 ```
 
 The first command with pytest exercises the existing spec 005 contract.
+Verify separately that the typed schedule row retains its validated zone
+and that the public lookup still returns exactly its existing fields.
 Use `uv run pytest -k 'scheduled_message or services_schema' tests/`
 for targeted update, lookup, and service-registry coverage once the
 new tests are present. Keep all transport mocked with `respx` as configured

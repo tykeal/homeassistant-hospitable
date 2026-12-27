@@ -31,9 +31,12 @@ immediate send, or reuse of the tolerant outbound POST confirmation.
 
 ## Current pending state
 
-**Decision**: Use one targeted schedule GET for reschedule. Preserve the
-validated IANA field on the internal spec 005 row but leave the public
-lookup projection unchanged.
+**Decision**: Use one targeted schedule GET for reschedule. Spec 005's
+`_parse_row` validates `timezone` and currently discards it. Extend the
+internal `ScheduledMessage` dataclass with `timezone: str` and populate
+that field from the validated row in `_parse_row`. Leave the public
+lookup projection unchanged. Pass the exact matched row's verified
+zone through reschedule to PATCH confirmation.
 
 **Rationale**: Reservation-scoped listing establishes membership if
 exactly one row has the supplied ID. Reuse strict complete-list decoding
