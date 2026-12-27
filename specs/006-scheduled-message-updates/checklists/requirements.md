@@ -12,6 +12,12 @@ proceeding to planning
 
 **Feature**: [spec.md](../spec.md)
 
+The content and readiness checks apply to the user-facing feature
+contract. Named actions and inputs describe what the caller sees. The
+separate **Evidence and PLAN decisions** subsection documents the
+provider's published API as evidence of feasibility, not as an
+implementation design.
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)
@@ -50,7 +56,6 @@ proceeding to planning
   wording. FR-001 through FR-004 now name the actions, inputs, and
   result; FR-007 requires current, authoritative confirmation before
   rescheduling.
-- The provider contract is cited as evidence, not an implementation
-  prescription. PLAN will determine whether and how a bounded read can
-  establish the actual reservation zone without changing lookup output.
-  Until the zone can be established, the action must not reschedule.
+- PLAN will determine whether and how a bounded read can establish the
+  actual reservation zone without changing lookup output. Until the
+  zone can be established, the action must not reschedule.
