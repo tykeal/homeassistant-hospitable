@@ -44,18 +44,14 @@ async def _replace(
     *,
     text: str = TEXT,
     original: Fraction = ORIGINAL,
+    admit: Callable[[], None] | None = None,
 ) -> None:
     """Invoke the replacement-only client operation."""
-    await client.replace_scheduled_message_text(  # type: ignore[attr-defined]
-        ID, text, original_instant=original
+    await client.replace_scheduled_message_text(
+        ID, text, original_instant=original, admit=admit
     )
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T006 / spec 007 FR-009: replacement-specific PATCH is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "time",
     [
@@ -90,11 +86,6 @@ async def test_patch_confirms_exact_future_instant_through_opaque_path(
     assert "If-Unmodified-Since" not in request.headers
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T006 / spec 007 FR-009, FR-010: replacement confirmation is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "data", "error"),
     [
@@ -170,11 +161,6 @@ async def test_patch_outcomes_never_retry_follow_or_read_back(
     assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T006 / spec 007 FR-006, FR-009: exact PATCH admission is missing",
-    strict=True,
-)
 @pytest.mark.parametrize("phase", ["auth", "decode"])
 async def test_patch_rechecks_utc_after_auth_and_awaited_decode(
     respx_router: respx.Router,
@@ -211,26 +197,27 @@ async def test_patch_rechecks_utc_after_auth_and_awaited_decode(
         freezer.move_to(CUTOFF)
         return parsed
 
+    def check_account() -> None:
+        """Require account admission to run after the token await."""
+        assert checkpoints == ["auth"]
+        checkpoints.append("admit")
+
     client = HospitableWriteClient(
         ClockedProvider(), mock_httpx_client, schedule_executor=executor
     )
+    original = exact_utc_seconds(CUTOFF)
     if phase == "auth":
         with pytest.raises(HospitableScheduleAdmissionError):
-            await _replace(client, original=exact_utc_seconds(CUTOFF))
-        assert checkpoints == ["auth"]
+            await _replace(client, original=original, admit=check_account)
+        assert checkpoints == ["auth", "admit"]
         assert len(respx_router.calls) == route.call_count == 0
     else:
         with pytest.raises(HospitableScheduleIndeterminateError):
-            await _replace(client, original=exact_utc_seconds(CUTOFF))
-        assert checkpoints == ["auth", "decode"]
+            await _replace(client, original=original, admit=check_account)
+        assert checkpoints == ["auth", "admit", "decode"]
         assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T006 / spec 007 FR-010: replacement-specific preparation is missing",
-    strict=True,
-)
 async def test_patch_serialization_failure_submits_nothing(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,

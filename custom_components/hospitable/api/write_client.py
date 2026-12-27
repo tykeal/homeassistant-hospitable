@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from functools import partial
 from typing import Any
 from urllib.parse import quote
@@ -42,7 +43,9 @@ from custom_components.hospitable.api.responses import parse_error_envelope
 from custom_components.hospitable.api.schedule_transport import ScheduleUpdateTransport
 from custom_components.hospitable.api.scheduled_message_updates import (
     EditConfirmation,
+    ReplacementConfirmation,
     RescheduleConfirmation,
+    ScheduleConfirmation,
     confirmed_time,
 )
 from custom_components.hospitable.api.scheduled_messages import (
@@ -51,6 +54,7 @@ from custom_components.hospitable.api.scheduled_messages import (
     ScheduledMessage,
     ScheduleExecutor,
     ScheduleMode,
+    exact_utc_seconds,
     redacted_body,
     schedule_status_error,
 )
@@ -145,6 +149,33 @@ class HospitableWriteClient(HospitableApiClient):
             identifier, {"message": message}, EditConfirmation(message), admit
         )
 
+    async def replace_scheduled_message_text(
+        self,
+        identifier: str,
+        message: str,
+        *,
+        original_instant: Fraction,
+        admit: Callable[[], None] | None = None,
+    ) -> None:
+        """Submit only text and require the original time to remain strictly future."""
+
+        def admit_replacement() -> None:
+            """Verify the pinned account and exact time after preparing the request."""
+            if admit is not None:
+                admit()
+            if original_instant <= exact_utc_seconds(datetime.now(UTC)):
+                raise HospitableScheduleAdmissionError(
+                    "Original scheduled-message send time has arrived",
+                    endpoint=SCHEDULED_MESSAGE_PATH,
+                )
+
+        await self._patch_schedule(
+            identifier,
+            {"message": message},
+            ReplacementConfirmation(message, original_instant),
+            admit_replacement,
+        )
+
     async def reschedule_scheduled_message(
         self,
         identifier: str,
@@ -166,7 +197,7 @@ class HospitableWriteClient(HospitableApiClient):
         self,
         identifier: str,
         payload: dict[str, str],
-        expected: EditConfirmation | RescheduleConfirmation,
+        expected: ScheduleConfirmation,
         admit: Callable[[], None] | None,
     ) -> None:
         """Prepare and admit one PATCH; classify only authoritative outcomes."""
@@ -191,7 +222,7 @@ class HospitableWriteClient(HospitableApiClient):
                     partial(confirmed_time, identifier=identifier, expected=expected),
                     response,
                 )
-                if instant is not None and instant > datetime.now(UTC):
+                if instant is not None and _still_future(instant):
                     self._schedule.cooldown.complete()
                     return
         raise HospitableScheduleIndeterminateError(
@@ -262,6 +293,14 @@ def _decode(response: httpx.Response) -> dict[str, Any]:
     except ValueError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+def _still_future(instant: datetime | Fraction) -> bool:
+    """Check confirmation against a fresh UTC cutoff at the original precision."""
+    now = datetime.now(UTC)
+    if isinstance(instant, Fraction):
+        return instant > exact_utc_seconds(now)
+    return instant > now
 
 
 def _schedule_id_segment(identifier: str) -> str:

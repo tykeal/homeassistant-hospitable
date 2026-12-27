@@ -282,10 +282,13 @@ def redacted_body(response: httpx.Response) -> str:
 
 
 class ScheduleCooldown:
-    """Update-only monotonic deadline and fallback streak for one account."""
+    """Monotonic deadline and fallback streak for one account and operation."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, *, blocked_message: str = "Scheduled-message updates are cooling down"
+    ) -> None:
         """Start with no wait or fallback history."""
+        self._blocked_message = blocked_message
         self._deadline = Fraction()
         self._attempt = 0
 
@@ -294,7 +297,7 @@ class ScheduleCooldown:
         remaining = self._deadline - Fraction(monotonic())
         if remaining > 0:
             raise HospitableRateLimitError(
-                "Scheduled-message updates are cooling down",
+                self._blocked_message,
                 retry_after=float(remaining),
                 status=None,
                 endpoint=endpoint,
@@ -307,7 +310,7 @@ class ScheduleCooldown:
     def throttle(
         self, response: httpx.Response, endpoint: str
     ) -> HospitableRateLimitError:
-        """Record a throttled update leg without retaining response details."""
+        """Record a throttled request without retaining response details."""
         wait = _retry_wait(response.headers.get("Retry-After"))
         if wait is None:
             wait = _reset_wait(response.headers.get("X-RateLimit-Reset"))
@@ -347,8 +350,13 @@ class ScheduledMessageLookup:
         self._executor: ScheduleExecutor = (
             asyncio.to_thread if executor is None else executor
         )
-        self._deadline = 0.0
-        self._attempt = 0
+        self._cooldown = ScheduleCooldown(
+            blocked_message="Scheduled-message lookup is cooling down"
+        )
+
+    def admit(self) -> None:
+        """Reject a standalone read while its account-specific wait is active."""
+        self._cooldown.admit(_PATH)
 
     async def get(
         self,
@@ -358,28 +366,21 @@ class ScheduledMessageLookup:
         mode: ScheduleMode = ScheduleMode.METADATA,
     ) -> tuple[ScheduledMessage, ...]:
         """Admit one GET or raise a sanitized error, without replay or paging."""
-        remaining = self._deadline - monotonic()
-        if remaining > 0:
-            raise HospitableRateLimitError(
-                "Scheduled-message lookup is cooling down",
-                retry_after=remaining,
-                endpoint=_PATH,
-            )
+        self.admit()
         try:
             response = await request(_PATH.format(uuid=reservation_uuid))
-        except httpx.RequestError:
+        except httpx.RequestError, httpx.InvalidURL, RuntimeError, ValueError:
             response = None
         if response is None:
             raise HospitableConnectionError(
                 "Could not reach the Hospitable API", endpoint=_PATH
             )
 
-        body = redacted_body(response)
         if response.status_code == 429:
-            raise self._throttle(response.headers.get("Retry-After"), body)
+            raise self._cooldown.throttle(response, _PATH)
         if response.status_code != 200:
             if response.status_code == 404:
-                self._attempt = 0
+                self._cooldown.complete()
             raise schedule_status_error(response, _PATH)
 
         # IANA vocabulary initialization scans installed tzdata files.
@@ -392,24 +393,7 @@ class ScheduledMessageLookup:
                 "Hospitable returned an invalid or incomplete schedule",
                 status=200,
                 endpoint=_PATH,
-                body=body,
+                body=redacted_body(response),
             )
-        self._attempt = 0
+        self._cooldown.complete()
         return result
-
-    def _throttle(self, header: str | None, body: str) -> HospitableRateLimitError:
-        """Set the cooldown from authoritative timing or bounded jittered fallback."""
-        wait = _retry_wait(header)
-        if wait is None:
-            base = backoff_delay(self._attempt)
-            wait = uniform(base / 2, base)
-            if base < MAX_BACKOFF:
-                self._attempt += 1
-        now = monotonic()
-        self._deadline = max(self._deadline, now + wait)
-        return HospitableRateLimitError(
-            "Hospitable scheduled-message rate limit reached",
-            retry_after=self._deadline - now,
-            endpoint=_PATH,
-            body=body,
-        )

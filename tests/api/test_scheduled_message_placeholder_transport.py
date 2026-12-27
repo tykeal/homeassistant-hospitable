@@ -89,9 +89,7 @@ class _ThrottleDuringAuth(_CountingToken):
 
 async def _replace(client: HospitableWriteClient) -> None:
     """Invoke the exact-time replacement-only PATCH."""
-    await client.replace_scheduled_message_text(  # type: ignore[attr-defined]
-        ID, TEXT, original_instant=ORIGINAL
-    )
+    await client.replace_scheduled_message_text(ID, TEXT, original_instant=ORIGINAL)
 
 
 def _assert_private(error: HospitableError, caplog: pytest.LogCaptureFixture) -> None:
@@ -105,11 +103,6 @@ def _assert_private(error: HospitableError, caplog: pytest.LogCaptureFixture) ->
         assert value not in observed
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T007 / spec 007 FR-010, FR-011, FR-012: PATCH transport is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "get_error", "patch_error"),
     [
@@ -177,11 +170,6 @@ async def test_both_replacement_legs_use_safe_status_without_replay(
     assert synthetic_token not in caplog.text
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T007 / spec 007 FR-011, FR-012: lookup needs reset guidance and shielding",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("headers", "wait"),
     [
@@ -244,11 +232,6 @@ async def test_lookup_cooldown_is_shared_by_modes_not_update_or_other_entry(
     assert UUID not in caplog.text
 
 
-@pytest.mark.xfail(
-    raises=pytest.fail.Exception,
-    reason="T007 / spec 007 FR-011: lookup must recheck cooldown after awaited auth",
-    strict=True,
-)
 async def test_lookup_rechecks_cooldown_after_token_preparation(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -297,11 +280,6 @@ async def test_lookup_rechecks_cooldown_after_token_preparation(
     assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T007 / spec 007 FR-011: replacement PATCH must honor both admission checks",
-    strict=True,
-)
 async def test_private_legs_check_cooldown_before_and_after_auth(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -325,11 +303,6 @@ async def test_private_legs_check_cooldown_before_and_after_auth(
             assert not respx_router.calls
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T007 / spec 007 FR-011: replacement PATCH must share spec 006 cooldown",
-    strict=True,
-)
 async def test_preflight_does_not_reset_update_fallback_streak(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -369,11 +342,6 @@ async def test_preflight_does_not_reset_update_fallback_streak(
     assert outcome.calls[1].request.headers["Authorization"] == "Bearer synthetic-other"
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="T007 / spec 007 FR-011: replacement completion during cooldown is missing",
-    strict=True,
-)
 async def test_concurrent_patch_completion_keeps_new_cooldown_deadline(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -399,9 +367,7 @@ async def test_concurrent_patch_completion_keeps_new_cooldown_deadline(
         mock_httpx_client,
         schedule_executor=executor,
     )
-    call = client.replace_scheduled_message_text(  # type: ignore[attr-defined]
-        ID, TEXT, original_instant=ORIGINAL
-    )
+    call = client.replace_scheduled_message_text(ID, TEXT, original_instant=ORIGINAL)
     pending = asyncio.create_task(call)
     try:
         async with asyncio.timeout(2):
@@ -419,11 +385,6 @@ async def test_concurrent_patch_completion_keeps_new_cooldown_deadline(
     assert patch.call_count == get.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T007 / spec 007 FR-012: standalone schedule logs lack shielding",
-    strict=True,
-)
 @pytest.mark.parametrize("include_message", [False, True])
 @pytest.mark.parametrize("transport_loss", [False, True])
 async def test_lookup_privacy_does_not_hide_unrelated_concurrent_http(

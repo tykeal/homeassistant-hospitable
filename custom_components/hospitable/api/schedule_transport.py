@@ -39,7 +39,7 @@ class _ScheduleLogFilter(logging.Filter):
 
 
 @contextmanager
-def _private_schedule_request() -> Iterator[None]:
+def private_schedule_request() -> Iterator[None]:
     """Filter client and lower transport records while the request is in flight."""
     # Use a distinct filter per scope so one concurrent exit cannot detach
     # another request's filter. The ContextVar isolates other asyncio tasks.
@@ -89,7 +89,7 @@ class ScheduleUpdateTransport:
         if admit is not None:
             admit()
         self.cooldown.admit(endpoint)
-        with _private_schedule_request():
+        with private_schedule_request():
             try:
                 return await self._http.send(request, auth=None, follow_redirects=False)
             except httpx.RequestError, RuntimeError:
