@@ -14,7 +14,10 @@ be a reservation-status sensor for that entry and currently expose its
 `reservation_id`. The client
 uses only that entry's credentials. Capture one UTC cutoff after validation
 and before issuing the request. Neither the context nor its results are
-persisted (spec 005 FR-001, spec 005 FR-002, spec 005 FR-007).
+persisted. The scheduled-message client keeps only transient per-entry
+throttle state (deadline and fallback escalation), not schedule data.
+See the [contract](contracts/scheduled-messages.md#upstream-boundary)
+for admission rules (spec 005 FR-001, spec 005 FR-002, spec 005 FR-007).
 
 ## Provider Schedule and Row
 
@@ -48,6 +51,6 @@ spec 005 FR-006).
 
 A completed lookup is either found (including an empty eligible array)
 or not found in the selected account. Failed lookups produce no response
-object. Repeated calls re-read the schedule; they preserve upstream IDs,
-do not store prior rows, and can observe state changes reported by
-Hospitable (spec 005 FR-004, spec 005 FR-005, spec 005 FR-007).
+object. Repeated admitted calls re-read the schedule; they preserve
+upstream IDs, do not store prior rows, and can observe state changes
+reported by Hospitable (spec 005 FR-004, spec 005 FR-005, spec 005 FR-007).
