@@ -64,10 +64,12 @@ def test_all_services_are_declared_with_their_response_mode() -> None:
     by_name = {definition.name: definition for definition in SERVICE_DEFINITIONS}
 
     responses = EXPECTED_SERVICES | {"get_scheduled_messages"}
-    assert set(by_name) == responses | {"edit_scheduled_message"}
+    updates = {"edit_scheduled_message", "reschedule_scheduled_message"}
+    assert set(by_name) == responses | updates
     for name in responses:
         assert by_name[name].supports_response is SupportsResponse.ONLY, name
-    assert by_name["edit_scheduled_message"].supports_response is SupportsResponse.NONE
+    for name in updates:
+        assert by_name[name].supports_response is SupportsResponse.NONE, name
 
 
 async def test_setup_registers_all_five_services(hass: Any) -> None:

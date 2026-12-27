@@ -37,11 +37,6 @@ TIME_DATA = {
 MOVED = {"scheduled_for": "2099-07-01T15:30:00-04:00"}
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-003: reschedule action is not registered",
-    strict=True,
-)
 async def test_lookup_to_reschedule_changes_only_the_verified_local_minute(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -86,9 +81,15 @@ async def test_lookup_to_reschedule_changes_only_the_verified_local_minute(
     assert isinstance(projected, list) and isinstance(projected[0], dict)
     assert set(projected[0]) == {"id", "scheduled_send_time"}
     assert projected[0]["id"] == IDENTIFIER and result["reservation_uuid"] == UUID
-    assert (
-        await call_update(hass, TIME_DATA | selected_data, service=RESCHEDULE) is None
+    update_data = (
+        TIME_DATA
+        | selected_data
+        | {
+            "reservation_uuid": result["reservation_uuid"],
+            "scheduled_message_id": projected[0]["id"],
+        }
     )
+    assert await call_update(hass, update_data, service=RESCHEDULE) is None
     assert rows == [PENDING | MOVED, neighboring_row]
     assert schedule_route.call_count == 2 and patch_route.call_count == 1
     assert schedule_calls(respx_router) == [
@@ -96,11 +97,6 @@ async def test_lookup_to_reschedule_changes_only_the_verified_local_minute(
     ]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-005: reschedule input boundary is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "extra",
     [
@@ -129,11 +125,6 @@ async def test_reschedule_rejects_unapproved_fields_and_invalid_targets(
     assert not schedule_calls(respx_router)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-007: reservation preflight is not wired",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("rows", "guidance"),
     [
@@ -166,11 +157,6 @@ async def test_preflight_must_verify_one_pending_reservation_match(
     assert [method for method, _ in schedule_calls(respx_router)] == ["GET"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-009: reschedule outcome mapping is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("leg", "status", "guide"),
     [
@@ -233,11 +219,6 @@ async def test_two_leg_outcomes_are_private_and_not_replayed(
     ]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-001: the two-action lifecycle is missing",
-    strict=True,
-)
 async def test_both_updates_register_and_unload_without_feature_traffic(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -259,11 +240,6 @@ async def test_both_updates_register_and_unload_without_feature_traffic(
     assert not schedule_calls(respx_router)
 
 
-@pytest.mark.xfail(
-    raises=KeyError,
-    reason="TDD red phase: spec 006 FR-013: localized reschedule help is missing",
-    strict=True,
-)
 def test_reschedule_help_explains_lookup_zone_and_dst() -> None:
     """Show source IDs, account choice, local-minute grammar and DST guidance."""
     declared = yaml.safe_load((INTEGRATION / "services.yaml").read_text())

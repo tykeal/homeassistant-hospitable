@@ -46,6 +46,9 @@ from custom_components.hospitable.actions.helpers import loaded_entries
 from custom_components.hospitable.actions.list_properties import (
     async_handle_list_properties,
 )
+from custom_components.hospitable.actions.reschedule_scheduled_message import (
+    async_handle_reschedule_scheduled_message,
+)
 from custom_components.hospitable.actions.schemas import (
     EDIT_SCHEDULED_MESSAGE_SCHEMA,
     FIND_RESERVATION_SCHEMA,
@@ -54,6 +57,7 @@ from custom_components.hospitable.actions.schemas import (
     GET_RESERVATIONS_SCHEMA,
     GET_SCHEDULED_MESSAGES_SCHEMA,
     LIST_PROPERTIES_SCHEMA,
+    RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA,
     SEND_MESSAGE_SCHEMA,
 )
 from custom_components.hospitable.actions.send_message import (
@@ -69,6 +73,7 @@ SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_GET_MESSAGES = "get_messages"
 SERVICE_GET_SCHEDULED_MESSAGES = "get_scheduled_messages"
 SERVICE_EDIT_SCHEDULED_MESSAGE = "edit_scheduled_message"
+SERVICE_RESCHEDULE_SCHEDULED_MESSAGE = "reschedule_scheduled_message"
 SERVICE_FIND_RESERVATION = "find_reservation"
 SERVICE_GET_RESERVATIONS = "get_reservations"
 SERVICE_GET_PROPERTY_INFO = "get_property_info"
@@ -107,6 +112,12 @@ SERVICE_DEFINITIONS: tuple[ServiceDefinition, ...] = (
         name=SERVICE_EDIT_SCHEDULED_MESSAGE,
         schema=EDIT_SCHEDULED_MESSAGE_SCHEMA,
         handler=async_handle_edit_scheduled_message,
+        supports_response=SupportsResponse.NONE,
+    ),
+    ServiceDefinition(
+        name=SERVICE_RESCHEDULE_SCHEDULED_MESSAGE,
+        schema=RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA,
+        handler=async_handle_reschedule_scheduled_message,
         supports_response=SupportsResponse.NONE,
     ),
     ServiceDefinition(

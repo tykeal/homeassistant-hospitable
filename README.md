@@ -324,6 +324,14 @@ Change only the text of one existing scheduled message. Use its
 same `config_entry_id` if you have multiple accounts. The scheduled time
 does not change. This action neither sends immediately nor returns data.
 
+### `hospitable.reschedule_scheduled_message`
+
+Change only the send time of a pending scheduled message. Use the
+`reservation_uuid` and `scheduled_message_id` from the same lookup, the same
+`config_entry_id` if you have multiple accounts, and a future `new_send_time`
+in reservation-local `YYYY-MM-DD HH:mm`. This action does not send immediately
+or return data.
+
 ### `hospitable.find_reservation`
 
 Returns one reservation's detail. Takes `entity_id` or

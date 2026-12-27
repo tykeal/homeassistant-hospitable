@@ -11,6 +11,10 @@ import probatio as vol
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
+from custom_components.hospitable.actions.scheduled_message_time import (
+    parse_local_minute,
+)
+
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_ENTITY_ID = "entity_id"
 ATTR_RESERVATION_UUID = "reservation_uuid"
@@ -19,6 +23,7 @@ ATTR_IMAGES = "images"
 ATTR_SENDER_ID = "sender_id"
 ATTR_SCHEDULED_MESSAGE_ID = "scheduled_message_id"
 ATTR_MESSAGE = "message"
+ATTR_NEW_SEND_TIME = "new_send_time"
 
 # Upstream accepts at most three images, each at most 5MB. Only the
 # count is enforceable client-side; the size is not knowable from a URI.
@@ -126,6 +131,22 @@ def _edit_update_data(data: dict[str, object]) -> dict[str, object]:
 
 
 EDIT_SCHEDULED_MESSAGE_SCHEMA = vol.Schema(_edit_update_data)
+
+
+def _reschedule_update_data(data: dict[str, object]) -> dict[str, object]:
+    """Validate time-only inputs before account selection or remote work."""
+    _validate_update_fields(
+        data, {ATTR_SCHEDULED_MESSAGE_ID, ATTR_RESERVATION_UUID, ATTR_NEW_SEND_TIME}
+    )
+    if not is_reservation_uuid(data[ATTR_RESERVATION_UUID]):
+        raise ServiceValidationError(
+            "No update submitted. Provide the reservation_uuid from the same lookup."
+        )
+    parse_local_minute(data[ATTR_NEW_SEND_TIME])
+    return data
+
+
+RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA = vol.Schema(_reschedule_update_data)
 
 # contracts/services.md marks find_reservation's reservation_uuid as
 # required. FR-044 is broader and governs: a service that targets a

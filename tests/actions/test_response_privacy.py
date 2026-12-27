@@ -261,7 +261,7 @@ AUDITED_SERVICES = (
     "list_properties",
 )
 # Audited separately by the schedule-update action privacy and lifecycle tests.
-NO_RESPONSE_SERVICES = {"edit_scheduled_message"}
+NO_RESPONSE_SERVICES = {"edit_scheduled_message", "reschedule_scheduled_message"}
 
 
 def _service_call_data(service: str) -> dict[str, Any]:

@@ -12,8 +12,8 @@ import respx
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.hospitable.api.auth import StaticTokenProvider
-from tests.actions.conftest import SYNTHETIC_TOKEN
+from custom_components.hospitable.api import schedule_transport
+from custom_components.hospitable.api.auth import TokenProvider, build_auth_headers
 from tests.actions.test_edit_scheduled_message import (
     EDIT_DATA,
     PENDING,
@@ -26,11 +26,6 @@ from tests.actions.test_reschedule_scheduled_message import RESCHEDULE, TIME_DAT
 from tests.actions.test_scheduled_message_update_lifecycle import schedule_calls
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-006: local minute validation is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "minute",
     [
@@ -66,11 +61,6 @@ async def test_bad_local_minute_is_rejected_before_get(
     assert not schedule_calls(respx_router)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-006: verified zone and DST checks are missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("changes", "minute", "guidance"),
     [
@@ -117,11 +107,6 @@ async def test_unverified_zone_or_invalid_instant_never_patches(
     assert [method for method, _ in schedule_calls(respx_router)] == ["GET"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-007: zero-offset zone verification is missing",
-    strict=True,
-)
 async def test_verified_zero_offset_iana_key_is_not_literal_utc_fallback(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -139,11 +124,6 @@ async def test_verified_zero_offset_iana_key_is_not_literal_utc_fallback(
     assert [method for method, _ in schedule_calls(respx_router)] == ["GET", "PATCH"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-008: final instant checks are missing",
-    strict=True,
-)
 @pytest.mark.parametrize("due", ["original", "requested"])
 @pytest.mark.parametrize("during", ["preflight", "token"])
 async def test_instants_expiring_during_await_do_not_patch(
@@ -172,18 +152,18 @@ async def test_instants_expiring_during_await_do_not_patch(
             200, json={"data": [PENDING | {"scheduled_for": original}]}
         )
 
-    async def token(_provider: StaticTokenProvider) -> str:
-        """Advance time during the final token await, not the initial GET."""
+    async def auth(provider: TokenProvider) -> dict[str, str]:
+        """Advance time during the action's final auth await, not coordinator auth."""
         nonlocal token_calls
         token_calls += 1
         if token_calls == 2 and during == "token":
             await asyncio.sleep(0)
             freezer.move_to("2030-01-01T06:00:00Z")
-        return SYNTHETIC_TOKEN
+        return await build_auth_headers(provider)
 
     respx_router.get(URL).mock(side_effect=schedule)
     with (
-        patch.object(StaticTokenProvider, "get_token", token),
+        patch.object(schedule_transport, "build_auth_headers", auth),
         pytest.raises(HomeAssistantError, match="No update submitted"),
     ):
         await call_update(
@@ -193,11 +173,6 @@ async def test_instants_expiring_during_await_do_not_patch(
     assert [method for method, _ in schedule_calls(respx_router)] == ["GET"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-009: shared cooldown after preflight is missing",
-    strict=True,
-)
 async def test_edit_throttle_during_reschedule_preflight_blocks_second_leg(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -215,7 +190,7 @@ async def test_edit_throttle_during_reschedule_preflight_blocks_second_leg(
         await release.wait()
         return httpx.Response(200, json={"data": [PENDING]})
 
-    respx_router.get(URL).mock(side_effect=pause_get)
+    preflight = respx_router.get(URL).mock(side_effect=pause_get)
     route = respx_router.patch(UPDATE_URL).respond(429, headers={"Retry-After": "30"})
     moving = asyncio.create_task(call_update(hass, TIME_DATA, service=RESCHEDULE))
     try:
@@ -227,5 +202,7 @@ async def test_edit_throttle_during_reschedule_preflight_blocks_second_leg(
         release.set()
     with pytest.raises(HomeAssistantError, match="No update submitted"):
         await moving
-    assert route.call_count == 1
-    assert [method for method, _ in schedule_calls(respx_router)] == ["GET", "PATCH"]
+    # The GET callback started before edit; respx records it after the callback
+    # returns, so its recorded order is not the dispatch order in this test.
+    assert preflight.call_count == route.call_count == 1
+    assert len(schedule_calls(respx_router)) == 2

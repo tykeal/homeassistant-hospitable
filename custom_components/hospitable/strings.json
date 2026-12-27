@@ -239,6 +239,28 @@
         }
       }
     },
+    "reschedule_scheduled_message": {
+      "name": "Reschedule scheduled message",
+      "description": "Change only the send time of a pending scheduled message. This does not send immediately or change its text.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hospitable account",
+          "description": "Use the same account as the lookup. Required when multiple Hospitable accounts are loaded."
+        },
+        "reservation_uuid": {
+          "name": "Reservation UUID",
+          "description": "Use the reservation UUID from the same lookup as the message ID."
+        },
+        "scheduled_message_id": {
+          "name": "Scheduled message ID",
+          "description": "Copy the exact message ID returned by the Get scheduled messages lookup."
+        },
+        "new_send_time": {
+          "name": "New local send time",
+          "description": "Enter a future time in the reservation's local time zone as YYYY-MM-DD HH:mm. Minutes skipped or repeated by a time zone transition are not accepted."
+        }
+      }
+    },
     "find_reservation": {
       "name": "Find reservation",
       "description": "Returns the details of one reservation. If the reservation cannot be found the result reports that rather than failing. Guest contact details are included only when the guest contact details option is turned on.",
