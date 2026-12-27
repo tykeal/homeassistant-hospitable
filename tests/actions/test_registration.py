@@ -18,6 +18,10 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+import pytest
+import respx
+from homeassistant.exceptions import ServiceNotFound, ServiceValidationError
+
 from tests.actions.conftest import (
     ACCOUNT_NAMESPACE,
     SECOND_ACCOUNT_NAMESPACE,
@@ -52,8 +56,13 @@ def test_registration_table_is_declarative() -> None:
         assert definition.supports_response is SupportsResponse.ONLY, definition.name
 
 
-def test_all_five_services_are_declared_with_their_response_mode() -> None:
-    """All five services sit in the one table, each response-only.
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="No scheduled action registration (spec 005 FR-001)",
+    strict=True,
+)
+def test_all_services_are_declared_with_their_response_mode() -> None:
+    """All actions sit in the one table, each response-only.
 
     Every service this integration exposes returns structured data and
     fires no event, so ``SupportsResponse.ONLY`` is asserted per row
@@ -67,7 +76,7 @@ def test_all_five_services_are_declared_with_their_response_mode() -> None:
 
     by_name = {definition.name: definition for definition in SERVICE_DEFINITIONS}
 
-    assert set(by_name) == EXPECTED_SERVICES
+    assert set(by_name) == EXPECTED_SERVICES | {"get_scheduled_messages"}
     for name, definition in by_name.items():
         assert definition.supports_response is SupportsResponse.ONLY, name
 
@@ -173,3 +182,33 @@ async def test_services_survive_until_the_last_entry_unloads(
     assert not hass.services.has_service(DOMAIN, "send_message"), (
         "services must be removed when the last entry unloads"
     )
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="No scheduled service lifecycle (spec 005 FR-002, spec 005 FR-007)",
+    strict=True,
+)
+async def test_scheduled_action_unloads_without_dispatch(
+    hass: Any,
+    loaded_config_entry_factory: Callable[..., Coroutine[Any, Any, Any]],
+    respx_router: respx.Router,
+) -> None:
+    """Last unload removes the service; the account resolver rejects separately."""
+    from custom_components.hospitable.actions.helpers import resolve_config_entry
+    from custom_components.hospitable.const import DOMAIN
+
+    entry = await loaded_config_entry_factory(hass)
+    service = "get_scheduled_messages"
+    assert hass.services.has_service(DOMAIN, service)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.services.has_service(DOMAIN, service)
+    before = len(respx_router.calls)
+    with pytest.raises(ServiceNotFound):
+        await hass.services.async_call(
+            DOMAIN, service, {}, blocking=True, return_response=True
+        )
+    with pytest.raises(ServiceValidationError, match="No Hospitable account is loaded"):
+        resolve_config_entry(hass, None)
+    assert len(respx_router.calls) == before

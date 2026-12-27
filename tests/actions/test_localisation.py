@@ -11,6 +11,11 @@ files the Home Assistant UI renders raw field keys.
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
+import pytest
+
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -101,6 +106,7 @@ US2_EXPECTED_FIELDS = {
         "sender_id",
     },
     "get_messages": {"config_entry_id", "entity_id", "reservation_uuid"},
+    "get_scheduled_messages": {"reservation_uuid"},
     "find_reservation": {"config_entry_id", "entity_id", "reservation_uuid"},
     "get_reservations": {
         "config_entry_id",
@@ -113,6 +119,11 @@ US2_EXPECTED_FIELDS = {
 }
 
 
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="No scheduled service YAML declaration (spec 005 FR-001)",
+    strict=True,
+)
 def test_every_registered_service_is_declared_in_services_yaml() -> None:
     """The registration table and ``services.yaml`` agree exactly.
 
@@ -133,6 +144,11 @@ def test_every_registered_service_is_declared_in_services_yaml() -> None:
         assert set(declared[service]) == fields, service
 
 
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="No scheduled service translation (spec 005 FR-001)",
+    strict=True,
+)
 def test_every_registered_service_is_translated() -> None:
     """Both translation files cover every registered service and field.
 
@@ -155,3 +171,47 @@ def test_every_registered_service_is_translated() -> None:
         assert set(translated) == registered, path
         for service, fields in US2_EXPECTED_FIELDS.items():
             assert set(translated[service]) == fields, f"{path}:{service}"
+
+
+def _scheduled_help() -> list[dict[str, Any]]:
+    """Read the scheduled help from the source and English translations."""
+    from tests.helpers.localisation import (
+        STRINGS_JSON,
+        TRANSLATIONS_EN_JSON,
+    )
+
+    service = "get_scheduled_messages"
+    declarations = []
+    for path in (STRINGS_JSON, TRANSLATIONS_EN_JSON):
+        services = json.loads(path.read_text(encoding="utf-8"))["services"]
+        assert service in services, f"{path}: scheduled action has no localized help"
+        declarations.append(services[service])
+    return declarations
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="No scheduled targeting and result help (spec 005 FR-001, spec 005 FR-005)",
+    strict=True,
+)
+def test_scheduled_help_explains_the_response_contract() -> None:
+    """Give authors actionable UUID, response variable and next-message guidance."""
+    declarations = _scheduled_help()
+    descriptions = {declaration["description"] for declaration in declarations}
+    assert len(descriptions) == 1
+    description = descriptions.pop()
+    for term in (
+        "read-only",
+        "upcoming",
+        "response_variable",
+        "reservation_uuid",
+        "found",
+        "messages",
+        "id",
+        "scheduled_send_time",
+        "empty",
+        "not found",
+    ):
+        assert term in description.lower()
+    for declaration in declarations:
+        assert "UUID" in declaration["fields"]["reservation_uuid"]["description"]
