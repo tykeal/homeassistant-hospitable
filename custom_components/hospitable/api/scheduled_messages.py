@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from fractions import Fraction
 from functools import cache
 from random import uniform
 from time import monotonic
@@ -160,14 +161,13 @@ def _decode(response: httpx.Response) -> _Schedule:
         return None
 
 
-def _retry_wait(value: str | None) -> float | None:
+def _retry_wait(value: str | None) -> float | int | None:
     """Return uncapped valid Retry-After seconds or HTTP-date timing."""
     if value is None:
         return None
     value = value.strip()
     if value.isascii() and value.isdecimal():
-        seconds = float(value)
-        return seconds if math.isfinite(seconds) else None
+        return int(value.lstrip("0") or "0") if math.isfinite(float(value)) else None
     try:
         deadline = parsedate_to_datetime(value)
         if deadline.tzinfo is None and _ASCTIME.fullmatch(value):
@@ -220,16 +220,16 @@ class ScheduleCooldown:
 
     def __init__(self) -> None:
         """Start with no wait or fallback history."""
-        self._deadline = 0.0
+        self._deadline = Fraction()
         self._attempt = 0
 
     def admit(self, endpoint: str) -> None:
         """Raise a safe rate-limit error if a request must not be dispatched."""
-        remaining = self._deadline - monotonic()
+        remaining = self._deadline - Fraction(monotonic())
         if remaining > 0:
             raise HospitableRateLimitError(
                 "Scheduled-message updates are cooling down",
-                retry_after=remaining,
+                retry_after=float(remaining),
                 status=None,
                 endpoint=endpoint,
             )
@@ -250,11 +250,13 @@ class ScheduleCooldown:
             wait = uniform(base / 2, base)
             if base < MAX_BACKOFF:
                 self._attempt += 1
-        now = monotonic()
-        self._deadline = max(self._deadline, now + wait)
+        # Keep the exact monotonic sum for admission. Converting the remaining
+        # delay for guidance never feeds rounding back into that deadline.
+        now = Fraction(monotonic())
+        self._deadline = max(self._deadline, now + Fraction(wait))
         return HospitableRateLimitError(
             "Hospitable scheduled-message rate limit reached",
-            retry_after=self._deadline - now,
+            retry_after=float(self._deadline - now),
             endpoint=endpoint,
             body=redacted_body(response),
         )

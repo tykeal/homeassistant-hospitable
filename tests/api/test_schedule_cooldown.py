@@ -111,11 +111,6 @@ def test_fallback_is_bounded_and_does_not_shorten_deadline(
     assert cooldown.throttle(rate_limited, PATCH_PATH).retry_after == 0.5
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red: spec 006 FR-009 guidance adds a second after float rounding",
-    strict=True,
-)
 def test_retry_guidance_does_not_round_up_an_exact_header(clock: list[float]) -> None:
     """Keep an upstream whole-second delay exact in newly reported guidance."""
     clock[0] = 11.7
@@ -124,11 +119,6 @@ def test_retry_guidance_does_not_round_up_an_exact_header(clock: list[float]) ->
     assert cooldown.throttle(response, PATCH_PATH).retry_after == 30
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red: spec 006 FR-009 rounded deadline admits before Retry-After",
-    strict=True,
-)
 def test_deadline_does_not_round_toward_early_admission(clock: list[float]) -> None:
     """Block at the rounded-down sum and admit at its first successor."""
     clock[0] = 0.2
