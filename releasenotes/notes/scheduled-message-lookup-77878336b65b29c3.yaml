@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    New read-only `hospitable.get_scheduled_messages` action. Automations
+    can use a reservation UUID or a reservation-status sensor to look up
+    upcoming message IDs and send times on demand. The action does not
+    return message content or send or change messages.
