@@ -13,8 +13,14 @@ import pytest
 from custom_components.hospitable.api import scheduled_messages
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.exceptions import HospitableRateLimitError
+from custom_components.hospitable.api.scheduled_messages import ScheduleCooldown
 from custom_components.hospitable.api.write_client import HospitableWriteClient
-from tests.api.test_scheduled_message_updates import PATCH_PATH, PENDING, TEXT
+from tests.api.test_scheduled_message_updates import (
+    PATCH_PATH,
+    PENDING,
+    PENDING_ID,
+    TEXT,
+)
 from tests.api.test_scheduled_messages import ROW, UUID
 
 WALL = 1_800_000_000
@@ -30,11 +36,6 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return instant
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="TDD red phase: spec 006 FR-009: schedule cooldown is not reusable",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("headers", "wait"),
     [
@@ -52,6 +53,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
         ({"Retry-After": "9" * 400, "X-RateLimit-Reset": "inf"}, 0.25),
         ({"Retry-After": "-2", "X-RateLimit-Reset": str(WALL - 1)}, 0.25),
         ({"X-RateLimit-Reset": "nan", "RateLimit-Reset": "10"}, 0.25),
+        ({"X-RateLimit-Reset": "not a timestamp"}, 0.25),
         (
             {
                 "Retry-After": format_datetime(
@@ -67,10 +69,6 @@ def test_header_precedence_and_expiry(
     clock: list[float], headers: dict[str, str], wait: float
 ) -> None:
     """Prefer valid Retry-After, then valid epoch reset, then bounded jitter."""
-    from custom_components.hospitable.api.scheduled_messages import (  # type: ignore[attr-defined]
-        ScheduleCooldown,
-    )
-
     cooldown = ScheduleCooldown()
     error = cooldown.throttle(httpx.Response(429, headers=headers), PATCH_PATH)
     assert error.retry_after == wait
@@ -83,19 +81,10 @@ def test_header_precedence_and_expiry(
     cooldown.admit(PATCH_PATH)
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="TDD red phase: spec 006 FR-009: deadline and fallback streak are missing",
-    strict=True,
-)
 def test_fallback_is_bounded_and_does_not_shorten_deadline(
     clock: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Keep monotonic deadlines and jitter in the upper half of the window."""
-    from custom_components.hospitable.api.scheduled_messages import (  # type: ignore[attr-defined]
-        ScheduleCooldown,
-    )
-
     windows: list[tuple[float, float]] = []
 
     def upper(low: float, high: float) -> float:
@@ -122,11 +111,6 @@ def test_fallback_is_bounded_and_does_not_shorten_deadline(
     assert cooldown.throttle(rate_limited, PATCH_PATH).retry_after == 0.5
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-009: GET/PATCH do not share update admission",
-    strict=True,
-)
 @pytest.mark.parametrize("throttle_leg", ["GET", "PATCH"])
 async def test_both_legs_share_cooldown_but_other_account_is_isolated(
     clock: list[float], synthetic_token: str, throttle_leg: str
@@ -153,55 +137,46 @@ async def test_both_legs_share_cooldown_but_other_account_is_isolated(
         other = HospitableWriteClient(StaticTokenProvider("mock-other-token"), session)
         with pytest.raises(HospitableRateLimitError) as first:
             if throttle_leg == "GET":
-                await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+                await client.get_schedule_for_update(UUID)
             else:
-                await client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+                await client.edit_scheduled_message(PENDING_ID, TEXT)
         assert first.value.retry_after == 0.25
         with pytest.raises(HospitableRateLimitError):
-            await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+            await client.get_schedule_for_update(UUID)
         with pytest.raises(HospitableRateLimitError):
-            await client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+            await client.edit_scheduled_message(PENDING_ID, TEXT)
         assert len(calls) == 1
-        await other.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+        await other.edit_scheduled_message(PENDING_ID, TEXT)
         assert len(calls) == 2
         clock[0] += 1
         throttle = False
-        await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+        await client.get_schedule_for_update(UUID)
         throttle = True
         with pytest.raises(HospitableRateLimitError) as second:
             if throttle_leg == "GET":
-                await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+                await client.get_schedule_for_update(UUID)
             else:
-                await client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+                await client.edit_scheduled_message(PENDING_ID, TEXT)
         assert second.value.retry_after == 0.5
         assert len(calls) == 4
         clock[0] += 1
         throttle = False
-        await client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+        await client.edit_scheduled_message(PENDING_ID, TEXT)
         throttle = True
         with pytest.raises(HospitableRateLimitError) as third:
             if throttle_leg == "GET":
-                await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+                await client.get_schedule_for_update(UUID)
             else:
-                await client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+                await client.edit_scheduled_message(PENDING_ID, TEXT)
         assert third.value.retry_after == 0.25
     assert len(calls) == 6
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="TDD red phase: spec 006 FR-011: transport re-admission is missing",
-    strict=True,
-)
 @pytest.mark.parametrize("leg", ["GET", "PATCH"])
 async def test_cooldown_during_token_await_prevents_dispatch(
     synthetic_token: str, leg: str
 ) -> None:
     """Recheck admission after an await that makes the deadline stale."""
-    from custom_components.hospitable.api.scheduled_messages import (  # type: ignore[attr-defined]
-        ScheduleCooldown,
-    )
-
     cooldown = ScheduleCooldown()
     entered = asyncio.Event()
     release = asyncio.Event()
@@ -223,12 +198,12 @@ async def test_cooldown_during_token_await_prevents_dispatch(
         client = HospitableWriteClient(
             PausedTokenProvider(),
             session,
-            schedule_cooldown=cooldown,  # type: ignore[call-arg]
+            schedule_cooldown=cooldown,
         )
         call = (
-            client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+            client.get_schedule_for_update(UUID)
             if leg == "GET"
-            else client.edit_scheduled_message(PENDING["id"], TEXT)  # type: ignore[attr-defined]
+            else client.edit_scheduled_message(PENDING_ID, TEXT)
         )
         task = asyncio.create_task(call)
         try:

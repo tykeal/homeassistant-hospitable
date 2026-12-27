@@ -73,6 +73,18 @@ class HospitableResponseError(HospitableError):
     """Malformed response or envelope failure."""
 
 
+class HospitableScheduleAdmissionError(HospitableError):
+    """An update request could not be prepared; nothing was dispatched."""
+
+
+class HospitableSchedulePreflightError(HospitableConnectionError):
+    """The targeted reservation schedule could not be obtained."""
+
+
+class HospitableScheduleIndeterminateError(HospitableError):
+    """A dispatched PATCH did not provide authoritative confirmation."""
+
+
 class HospitableIncludeMissingError(HospitableResponseError):
     """Raised when an include post-condition is not honored."""
 

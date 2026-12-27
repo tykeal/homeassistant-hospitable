@@ -16,6 +16,9 @@ from custom_components.hospitable.api.exceptions import (
     HospitableNotFoundError,
     HospitableRateLimitError,
     HospitableRequestValidationError,
+    HospitableResponseError,
+    HospitableScheduleIndeterminateError,
+    HospitableSchedulePreflightError,
     HospitableScopeError,
 )
 from custom_components.hospitable.api.write_client import HospitableWriteClient
@@ -26,19 +29,15 @@ IDENTIFIER = " mock-private-update/id? "
 PROVIDER = "mock-provider-private-message"
 UPDATE_URL = f"{BASE_URL}/scheduled-messages/%20mock-private-update%2Fid%3F%20"
 ROW_DATA = PENDING | {"id": IDENTIFIER, "message": TEXT}
+ROW_WITHOUT_TEXT = {key: value for key, value in ROW_DATA.items() if key != "message"}
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="TDD red phase: spec 006 FR-010: indeterminate update error is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "payload"),
     [
         (200, {}),
         (200, {"data": []}),
-        (200, {"data": PENDING | {"id": IDENTIFIER}}),
+        (200, {"data": ROW_WITHOUT_TEXT}),
         (200, {"data": ROW_DATA | {"message": None}}),
         (200, {"data": ROW_DATA | {"message": TEXT.strip()}}),
         (200, {"data": ROW_DATA | {"id": "mock-other-id"}}),
@@ -62,10 +61,6 @@ async def test_indeterminate_patch_has_no_replay_or_raw_context(
     payload: dict[str, object],
 ) -> None:
     """An unconfirmed write is not a definite rejection, readback, or retry."""
-    from custom_components.hospitable.api.exceptions import (  # type: ignore[attr-defined]
-        HospitableScheduleIndeterminateError,
-    )
-
     caplog.set_level(logging.DEBUG)
     calls: list[str] = []
 
@@ -88,7 +83,7 @@ async def test_indeterminate_patch_has_no_replay_or_raw_context(
     ) as session:
         client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
         with pytest.raises(HospitableScheduleIndeterminateError) as caught:
-            await client.edit_scheduled_message(IDENTIFIER, TEXT)  # type: ignore[attr-defined]
+            await client.edit_scheduled_message(IDENTIFIER, TEXT)
 
     exc = caught.value
     assert calls == [UPDATE_URL]
@@ -101,11 +96,6 @@ async def test_indeterminate_patch_has_no_replay_or_raw_context(
         assert private not in observed
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-008: typed PATCH rejection handling is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "reason", "error"),
     [
@@ -140,18 +130,13 @@ async def test_definite_patch_rejections(
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as session:
         client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
         with pytest.raises(error) as caught:
-            await client.edit_scheduled_message(IDENTIFIER, TEXT)  # type: ignore[attr-defined]
+            await client.edit_scheduled_message(IDENTIFIER, TEXT)
     assert seen == [UPDATE_URL]
     assert caught.value.__context__ is caught.value.__cause__ is None
     for private in (PROVIDER, UPDATE_URL, synthetic_token, TEXT):
         assert private not in f"{caught.value} {vars(caught.value)} {caplog.text}"
 
 
-@pytest.mark.xfail(
-    raises=ImportError,
-    reason="TDD red phase: spec 006 FR-010: instant and zone confirmation is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("returned_time", "zone", "matches"),
     [
@@ -164,9 +149,6 @@ async def test_reschedule_confirmation_ignores_text(
     synthetic_token: str, returned_time: str, zone: str, matches: bool
 ) -> None:
     """Require the requested instant and verified zone, not a text echo."""
-    from custom_components.hospitable.api.exceptions import (  # type: ignore[attr-defined]
-        HospitableScheduleIndeterminateError,
-    )
 
     def respond(_request: httpx.Request) -> httpx.Response:
         """Echo a potentially different offset, instant, and zone."""
@@ -183,7 +165,7 @@ async def test_reschedule_confirmation_ignores_text(
 
         async def update() -> None:
             """Submit the same verified target for each response variant."""
-            await client.reschedule_scheduled_message(  # type: ignore[attr-defined]
+            await client.reschedule_scheduled_message(
                 IDENTIFIER,
                 MINUTE,
                 verified_zone="America/New_York",
@@ -197,11 +179,6 @@ async def test_reschedule_confirmation_ignores_text(
                 await update()
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-012: isolated preflight logging is missing",
-    strict=True,
-)
 async def test_preflight_hides_url_but_unrelated_client_logs(
     caplog: pytest.LogCaptureFixture, synthetic_token: str
 ) -> None:
@@ -219,9 +196,62 @@ async def test_preflight_hides_url_but_unrelated_client_logs(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as session:
         client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
-        await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+        await client.get_schedule_for_update(UUID)
         await session.get(unrelated)
     assert UUID not in caplog.text
     assert PROVIDER not in caplog.text
     assert synthetic_token not in caplog.text
     assert unrelated in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (None, HospitableSchedulePreflightError),
+        (400, HospitableRequestValidationError),
+        (401, HospitableAuthError),
+        (403, HospitableForbiddenError),
+        (404, HospitableNotFoundError),
+        (307, HospitableResponseError),
+        (500, HospitableResponseError),
+    ],
+)
+async def test_preflight_failure_is_safe_and_never_writes(
+    caplog: pytest.LogCaptureFixture,
+    synthetic_token: str,
+    status: int | None,
+    error: type[Exception],
+) -> None:
+    """Preflight failures retain no raw transport details and dispatch once."""
+    caplog.set_level(logging.DEBUG)
+    calls: list[str] = []
+    admitted = False
+
+    def admit() -> None:
+        """Confirm selected-account admission occurs before the request."""
+        nonlocal admitted
+        assert not calls
+        admitted = True
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Return an unsafe provider body or transport exception on GET."""
+        assert admitted
+        calls.append(request.method)
+        if status is None:
+            raise httpx.ReadTimeout(f"{request.url} {PROVIDER}", request=request)
+        return httpx.Response(
+            status, json={"message": PROVIDER}, headers={"Location": UPDATE_URL}
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond), follow_redirects=True
+    ) as session:
+        client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
+        with pytest.raises(error) as caught:
+            await client.get_schedule_for_update(UUID, admit=admit)
+    assert calls == ["GET"]
+    exc = caught.value
+    assert exc.__context__ is exc.__cause__ is None
+    observed = f"{vars(exc)} {traceback.format_exception(exc)} {caplog.text}"
+    for private in (UUID, UPDATE_URL, PROVIDER, synthetic_token):
+        assert private not in observed

@@ -10,25 +10,22 @@ import pytest
 
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.const import BASE_URL
+from custom_components.hospitable.api.exceptions import HospitableScheduleAdmissionError
 from custom_components.hospitable.api.write_client import HospitableWriteClient
 
 PATCH_PATH = "/scheduled-messages/{id}"
 TEXT = "  Mock revised message\nwith {{placeholder}} and café  "
 MINUTE = "2099-07-01 15:30"
 INSTANT = datetime(2099, 7, 1, 19, 30, tzinfo=UTC)
+PENDING_ID = "mock-update-id"
 PENDING = {
-    "id": "mock-update-id",
+    "id": PENDING_ID,
     "scheduled_for": "2099-07-01T15:30:00-04:00",
     "timezone": "America/New_York",
     "failed": False,
 }
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-002: typed PATCH variants are missing",
-    strict=True,
-)
 @pytest.mark.parametrize("reschedule", [False, True], ids=["edit", "reschedule"])
 @pytest.mark.parametrize(
     ("identifier", "segment"),
@@ -45,9 +42,17 @@ async def test_exact_patch(
     """Send exactly one authenticated request with one untouched field."""
     expected = {"scheduled_for": MINUTE} if reschedule else {"message": TEXT}
     seen: list[httpx.Request] = []
+    admitted = False
+
+    def admit() -> None:
+        """Confirm the final guard runs before transport."""
+        nonlocal admitted
+        assert not seen
+        admitted = True
 
     def respond(request: httpx.Request) -> httpx.Response:
         """Check the actual transport target, authentication, and payload."""
+        assert admitted
         seen.append(request)
         assert request.method == "PATCH"
         assert request.url.raw_path == f"/v2/scheduled-messages/{segment}".encode()
@@ -63,15 +68,34 @@ async def test_exact_patch(
     ) as session:
         client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
         if reschedule:
-            result = await client.reschedule_scheduled_message(  # type: ignore[attr-defined]
+            await client.reschedule_scheduled_message(
                 identifier,
                 MINUTE,
                 verified_zone="America/New_York",
                 requested_utc=INSTANT,
+                admit=admit,
             )
         else:
-            result = await client.edit_scheduled_message(  # type: ignore[attr-defined]
-                identifier, TEXT
-            )
-    assert result is None
+            await client.edit_scheduled_message(identifier, TEXT, admit=admit)
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("identifier", "message"),
+    [(" ", TEXT), ("\ud800", TEXT), (PENDING_ID, " \t"), (PENDING_ID, "\ud800")],
+)
+async def test_invalid_patch_cannot_reach_transport(
+    synthetic_token: str, identifier: str, message: str
+) -> None:
+    """Reject malformed inputs and non-serializable Unicode before dispatch."""
+
+    def unexpected(_request: httpx.Request) -> httpx.Response:
+        """Fail on any remote work for an inadmissible payload."""
+        pytest.fail("No HTTP call allowed for invalid input")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(unexpected)) as session:
+        client = HospitableWriteClient(StaticTokenProvider(synthetic_token), session)
+        with pytest.raises(HospitableScheduleAdmissionError) as error:
+            await client.edit_scheduled_message(identifier, message)
+    assert error.value.__context__ is error.value.__cause__ is None
+    assert error.value.endpoint == PATCH_PATH

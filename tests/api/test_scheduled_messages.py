@@ -40,11 +40,6 @@ ROW = {
 }
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-007: typed row discards the provider timezone",
-    strict=True,
-)
 async def test_schedule_row_retains_iana_timezone(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -57,14 +52,9 @@ async def test_schedule_row_retains_iana_timezone(
     )
     (message,) = await client.get_scheduled_messages(UUID)
     assert route.call_count == 1
-    assert message.timezone == "Asia/Kolkata"  # type: ignore[attr-defined]
+    assert message.timezone == "Asia/Kolkata"
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    reason="TDD red phase: spec 006 FR-007: one-shot update preflight is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("payload", "headers", "complete"),
     [
@@ -93,11 +83,11 @@ async def test_update_preflight_requires_complete_reservation_schedule(
         StaticTokenProvider(synthetic_token), mock_httpx_client
     )
     if complete:
-        (message,) = await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+        (message,) = await client.get_schedule_for_update(UUID)
         assert message.id == ROW["id"]
     else:
         with pytest.raises(HospitableResponseError):
-            await client.get_schedule_for_update(UUID)  # type: ignore[attr-defined]
+            await client.get_schedule_for_update(UUID)
     assert len(respx_router.calls) == route.call_count == 1
     assert (
         route.calls.last.request.headers["Authorization"] == f"Bearer {synthetic_token}"
@@ -154,7 +144,6 @@ async def test_wire_and_typed_metadata(
         assert second.scheduled_for.utcoffset() == timedelta(0)
         assert second.sent_at is None and second.cancelled_at is not None
         assert second.failed is True
-        assert not hasattr(first, "timezone")
     assert len(respx_router.calls) == route.call_count == 1
     request = route.calls.last.request
     assert request.method == "GET"

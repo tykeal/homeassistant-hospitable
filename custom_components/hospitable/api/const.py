@@ -13,6 +13,7 @@ RESERVATION_PATH = "/reservations/{uuid}"
 # One path serves both the thread GET and the send POST upstream.
 RESERVATION_MESSAGES_PATH = "/reservations/{uuid}/messages"
 RESERVATION_SCHEDULED_MESSAGES_PATH = "/reservations/{uuid}/scheduled-messages"
+SCHEDULED_MESSAGE_PATH = "/scheduled-messages/{id}"
 TASKS_PATH = "/tasks"
 REQUEST_TIMEOUT = 30.0
 PER_PAGE_MAX = 100

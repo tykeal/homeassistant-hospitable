@@ -15,6 +15,7 @@ from functools import cache
 from random import uniform
 from time import monotonic
 from time import time as utc_timestamp
+from typing import Protocol
 from zoneinfo import available_timezones
 
 import httpx2 as httpx
@@ -33,6 +34,7 @@ from custom_components.hospitable.api.responses import classify_403
 from custom_components.hospitable.api.retry import MAX_BACKOFF, backoff_delay
 
 _PATH = RESERVATION_SCHEDULED_MESSAGES_PATH
+SCHEDULE_REJECTIONS = frozenset({400, 401, 403, 404})
 _DATE_TIME = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt](?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}"
     r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
@@ -54,12 +56,20 @@ class ScheduledMessage:
     sent_at: datetime | None
     cancelled_at: datetime | None
     failed: bool
+    timezone: str
 
 
 type _Schedule = tuple[ScheduledMessage, ...] | None
-type ScheduleExecutor = Callable[
-    [Callable[[httpx.Response], _Schedule], httpx.Response], Awaitable[_Schedule]
-]
+
+
+class ScheduleExecutor(Protocol):
+    """Run a schedule response decoder off the event loop."""
+
+    def __call__[T](
+        self, decoder: Callable[[httpx.Response], T], response: httpx.Response, /
+    ) -> Awaitable[T]:
+        """Return the decoder's result."""
+        ...
 
 
 @cache
@@ -80,7 +90,7 @@ def _optional_time(value: object) -> datetime | None:
     return None if value is None else _date_time(value)
 
 
-def _parse_row(row: object) -> ScheduledMessage:
+def parse_schedule_row(row: object) -> ScheduledMessage:
     """Validate one row and discard all contextual provider data."""
     if not isinstance(row, dict):
         raise ValueError("Expected an object row")
@@ -99,6 +109,7 @@ def _parse_row(row: object) -> ScheduledMessage:
         _optional_time(row.get("sent_at")),
         _optional_time(row.get("cancelled_at")),
         failed,
+        zone,
     )
 
 
@@ -144,7 +155,7 @@ def _decode(response: httpx.Response) -> _Schedule:
         rows = payload.get("data")
         if not isinstance(rows, list) or _partial(payload, response.headers, len(rows)):
             return None
-        return tuple(_parse_row(row) for row in rows)
+        return tuple(parse_schedule_row(row) for row in rows)
     except ValueError, OverflowError, RecursionError:
         return None
 
@@ -169,7 +180,7 @@ def _retry_wait(value: str | None) -> float | None:
     return seconds if seconds >= 0 else None
 
 
-def _status_error(response: httpx.Response, body: str) -> HospitableError:
+def schedule_status_error(response: httpx.Response, endpoint: str) -> HospitableError:
     """Map the original status to a fixed typed error with no raw detail."""
     status = response.status_code
     if status == 400:
@@ -194,7 +205,70 @@ def _status_error(response: httpx.Response, body: str) -> HospitableError:
     else:
         error_type = HospitableConnectionError
         message = "Hospitable scheduled-message request failed"
-    return error_type(message, status=status, endpoint=_PATH, body=body)
+    return error_type(
+        message, status=status, endpoint=endpoint, body=redacted_body(response)
+    )
+
+
+def redacted_body(response: httpx.Response) -> str:
+    """Signal body presence without retaining any content."""
+    return "[redacted]" if response.content else ""
+
+
+class ScheduleCooldown:
+    """Update-only monotonic deadline and fallback streak for one account."""
+
+    def __init__(self) -> None:
+        """Start with no wait or fallback history."""
+        self._deadline = 0.0
+        self._attempt = 0
+
+    def admit(self, endpoint: str) -> None:
+        """Raise a safe rate-limit error if a request must not be dispatched."""
+        remaining = self._deadline - monotonic()
+        if remaining > 0:
+            raise HospitableRateLimitError(
+                "Scheduled-message updates are cooling down",
+                retry_after=remaining,
+                status=None,
+                endpoint=endpoint,
+            )
+
+    def complete(self) -> None:
+        """Reset the fallback streak without shortening a concurrent wait."""
+        self._attempt = 0
+
+    def throttle(
+        self, response: httpx.Response, endpoint: str
+    ) -> HospitableRateLimitError:
+        """Record a throttled update leg without retaining response details."""
+        wait = _retry_wait(response.headers.get("Retry-After"))
+        if wait is None:
+            wait = _reset_wait(response.headers.get("X-RateLimit-Reset"))
+        if wait is None:
+            base = backoff_delay(self._attempt)
+            wait = uniform(base / 2, base)
+            if base < MAX_BACKOFF:
+                self._attempt += 1
+        now = monotonic()
+        self._deadline = max(self._deadline, now + wait)
+        return HospitableRateLimitError(
+            "Hospitable scheduled-message rate limit reached",
+            retry_after=self._deadline - now,
+            endpoint=endpoint,
+            body=redacted_body(response),
+        )
+
+
+def _reset_wait(value: str | None) -> float | None:
+    """Interpret Hospitable's finite, unexpired epoch-seconds reset guidance."""
+    if value is None:
+        return None
+    try:
+        wait = float(value) - utc_timestamp()
+    except ValueError:
+        return None
+    return wait if math.isfinite(wait) and wait >= 0 else None
 
 
 class ScheduledMessageLookup:
@@ -230,13 +304,13 @@ class ScheduledMessageLookup:
                 "Could not reach the Hospitable API", endpoint=_PATH
             )
 
-        body = "[redacted]" if response.content else ""
+        body = redacted_body(response)
         if response.status_code == 429:
             raise self._throttle(response.headers.get("Retry-After"), body)
         if response.status_code != 200:
             if response.status_code == 404:
                 self._attempt = 0
-            raise _status_error(response, body)
+            raise schedule_status_error(response, _PATH)
 
         # IANA vocabulary initialization scans installed tzdata files.
         result = await self._executor(_decode, response)
