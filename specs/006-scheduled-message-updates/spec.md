@@ -109,24 +109,28 @@ time, unchanged text, and unchanged neighboring messages.
 
 ### Functional Requirements
 
-- **FR-001**: Home Assistant MUST offer two separate on-demand Hospitable
-  actions: edit the text of one existing pending scheduled message (#219)
-  and reschedule one existing pending scheduled message (#218). Neither
-  action requires the other.
-- **FR-002**: The edit action MUST accept one opaque message ID from the
-  existing lookup and nonblank replacement text. It MUST preserve the
-  supplied text as entered and leave the scheduled send time untouched;
-  it MUST NOT require a reservation ID or a send time.
-- **FR-003**: The reschedule action MUST accept one opaque message ID and
-  its reservation UUID from the existing lookup, plus a new send date and
-  time. It MUST verify that the message belongs to that reservation under
-  the selected account before changing only its send time. It MUST NOT
+- **FR-001**: Home Assistant MUST offer two separate on-demand actions:
+  `hospitable.edit_scheduled_message` (#219) and
+  `hospitable.reschedule_scheduled_message` (#218). Each acts on one
+  existing pending message; neither requires the other. Normal completion
+  signals success with no response data; failure raises an actionable
+  Home Assistant action error.
+- **FR-002**: The edit action MUST accept `scheduled_message_id` (one
+  opaque ID from lookup) and `message` (nonblank replacement text).
+  It MUST preserve the supplied text as entered and leave the scheduled
+  send time untouched; it MUST NOT require or accept a reservation ID
+  or a send time.
+- **FR-003**: The reschedule action MUST accept `scheduled_message_id`
+  (one opaque ID from lookup), `reservation_uuid` (its reservation UUID
+  from lookup), and `new_send_time` (the requested reservation-local
+  send date and time). It MUST change only the send time and MUST NOT
   require, accept, or re-submit message text.
 - **FR-004**: Both actions MUST use the existing loaded-account selection
-  and availability rules. With no selection, they MUST use the sole loaded
-  account or reject an ambiguous selection. They MUST reject unusable
-  selections before remote work, cease to be available when the last
-  account unloads, and never discover or try another account.
+  (`config_entry_id`) and availability rules. With no selection, they
+  MUST use the sole loaded account or reject an ambiguous selection.
+  They MUST reject unusable selections before remote work, cease to be
+  available when the last account unloads, and never discover or try
+  another account.
 - **FR-005**: Both actions MUST reject invalid inputs before remote work:
   missing required values, non-text or all-whitespace message IDs or
   replacement text, invalid reservation UUIDs where required, and inputs
@@ -134,17 +138,19 @@ time, unchanged text, and unchanged neighboring messages.
   opaque IDs as supplied, without parsing them as UUIDs or deriving them
   from timestamps.
 - **FR-006**: Rescheduling MUST take a reservation-local calendar date
-  and clock time to the minute, without an offset or a time-zone override.
-  The action MUST establish the reservation's actual time zone with its
-  rules for the requested date, not Home Assistant's time zone or the
-  old timestamp's offset. It MUST reject malformed inputs locally and
-  reject ambiguous, nonexistent, unrepresentable, or not strictly
-  future times before submitting the change, without rounding or guessing.
-- **FR-007**: Rescheduling MAY make a targeted, read-only preflight when
-  needed to confirm the message, its editability, and its reservation
-  time zone. It MUST stay within the selected account and the supplied
-  reservation. If it cannot establish that the target is pending and the
-  new time is safe, it MUST fail without writing. The existing lookup's
+  and clock time in `YYYY-MM-DD HH:mm` form, without an offset or a
+  time-zone override. The action MUST use the actual reservation
+  time zone's rules for the requested date, not Home Assistant's time
+  zone or the old timestamp's offset. It MUST reject malformed inputs
+  locally and reject ambiguous, nonexistent, unrepresentable, or not
+  strictly future times before submission, without rounding or guessing.
+- **FR-007**: Before submitting a reschedule, the action MUST establish
+  from current, authoritative information that the exact message is
+  pending, belongs to the supplied reservation in the selected account,
+  and has a known reservation time zone. If the action cannot establish
+  these facts without a read, it MUST make a targeted, read-only
+  preflight limited to that reservation and account. If any fact remains
+  unverified, the action MUST fail without writing. The existing lookup's
   caller-visible inputs, response fields, and meaning MUST NOT change.
 - **FR-008**: Both actions MUST refuse to update a message known to be
   sent, cancelled, failed, or past due. A definite non-editable result MUST

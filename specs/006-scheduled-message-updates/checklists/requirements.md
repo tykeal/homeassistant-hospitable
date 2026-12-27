@@ -46,6 +46,10 @@ proceeding to planning
 - Review tightened the original wording “an attempted change cannot be
   confirmed” (FR-010) so a definite validation rejection (FR-008) is
   distinguishable from an unknown outcome.
+- PR review identified missing action contracts and unclear preflight
+  wording. FR-001 through FR-004 now name the actions, inputs, and
+  result; FR-007 requires current, authoritative confirmation before
+  rescheduling.
 - The provider contract is cited as evidence, not an implementation
   prescription. PLAN will determine whether and how a bounded read can
   establish the actual reservation zone without changing lookup output.
