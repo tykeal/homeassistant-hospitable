@@ -14,21 +14,26 @@ execution follows the plan's A → B → C → D gates, not priority order.
 
 ## Checkpoint protocol
 
-- For every behavioral slice below, write the specified tests first. Mark
-  expected failures with `xfail(raises=..., reason="...", strict=True)`
-  with the missing behavior and task/requirement in the reason. Keep already
-  passing regression controls unmarked. Defer missing production imports to the
-  test body with temporary test-only mypy ignores. No `importorskip` or
-  production ignores. Run `uv run pytest --runxfail <new node IDs>` and
-  inspect each traceback for the intended failure, not a typo, fixture, or
-  collection failure. Run the normal full suite and hooks; no XPASS.
+- For every behavioral slice below, write the specified tests first. Include
+  only genuinely failing new tests in the red commit, each with
+  `xfail(raises=..., reason="...", strict=True)` and the missing behavior and
+  task/requirement in the reason. Keep existing passing controls active and
+  unchanged on red; put any new already-passing controls in a separate
+  tests-only, non-XFAIL commit before that red checkpoint. Defer missing
+  production imports to the test body with temporary test-only mypy ignores.
+  No `importorskip` or production ignores. Run
+  `uv run pytest --runxfail <new red node IDs>` and inspect each traceback for
+  the intended failure, not a typo, fixture, or collection failure. Run the
+  normal full suite and hooks; no XPASS.
 - Commit tests only and push that red commit **alone**. For A1, open the
   implementation PR against `main` with that red commit as its head. For later
   slices, push to the same PR. Wait for full CI on that exact head. Then commit
   the minimum implementation, removing satisfied XFAILs and temporary ignores,
-  push the green commit separately, and wait for full CI again. Do not batch
-  either push with another checkpoint or with bookkeeping. Every checkpoint
-  runs `uv run pytest tests/` and `uv run ruff check custom_components/ tests/`,
+  push the green commit separately, and wait for full CI again. Push the
+  T023 passing-controls commit alone and require full CI on its exact head
+  before C2b red. Do not batch checkpoint pushes with each other or with
+  bookkeeping. Every checkpoint runs `uv run pytest tests/` and
+  `uv run ruff check custom_components/ tests/`,
   `uv run mypy` and the configured pre-commit hooks locally. Maintain coverage,
   typing, 100% docstrings, and SPDX. Sign commits with the configured identity,
   DCO and accurate co-author trailer.
@@ -221,7 +226,8 @@ an unreadable body on the other eligible row does not block the valid ID.
   opaque ID preservation, and rejection of null/blank/nontext ID, bad UUID,
   missing/unknown fields, invalid pair shapes/types, empty list, duplicate/blank
   markers, invalid UTF-8 and arbitrary private keys before any request. Assert
-  safe error chains/logs and `SupportsResponse.NONE`.
+  safe "no update submitted" guidance, zero HTTP requests, clean error
+  chains/logs and `SupportsResponse.NONE`.
 - [ ] T018 [P] [US1] Red: Add
   `tests/actions/test_placeholder_explicit_replacement.py` with respx for
   success beside a matching or unreadable neighbor; zero PATCH for partial
@@ -230,14 +236,15 @@ an unreadable body on the other eligible row does not block the valid ID.
   instant is still future by less than a microsecond; zero when transformation
   or awaited token preparation crosses that instant. Cover unload/reload or
   cooldown between legs, 401 reauth for only the pinned current entry without
-  replay, 403 never reauth and 429 wait on either leg. Failed preflight says
-  nothing submitted, rejection does not infer delivery, and indeterminate
-  advises checking before another edit without claiming no change. Extend
-  inventory coverage in `tests/actions/test_registration.py`,
-  `tests/actions/test_localisation.py`, `tests/test_documentation.py`,
-  `tests/actions/test_response_privacy.py` and
-  `tests/test_response_pii_allowlist.py` for the new no-response service.
-  Isolate missing-behavior assertions under XFAIL; keep legacy controls active.
+  replay, 403 never reauth and 429 wait on either leg. For input, account
+  binding, schedule read, selection/edit preparation and pre-dispatch
+  admission failures, assert caller-visible, sanitized "no update submitted"
+  guidance and zero PATCH requests. Input and binding failures make no HTTP
+  requests. Definite rejection does not infer delivery; indeterminate after
+  dispatch advises checking before another edit without claiming no change.
+  Add separate, feature-specific strict-XFAIL nodes for missing registration,
+  localization/help, the README heading and no-response privacy behavior.
+  On red, do not edit or mark the built-in exact inventories listed in T019.
 - [ ] T019 [US1] Green T017–T018: Add whole-input validation in
   `custom_components/hospitable/actions/schemas.py` and explicit flow in
   `custom_components/hospitable/actions/replace_scheduled_message_placeholders.py`
@@ -252,8 +259,17 @@ an unreadable body on the other eligible row does not block the valid ID.
   fields and explicit-ID help in `custom_components/hospitable/services.yaml`,
   `custom_components/hospitable/strings.json` and
   `custom_components/hospitable/translations/en.json`; add the dedicated action
-  heading and explicit-ID usage to `README.md`. Keep omission fail-closed
-  until C2; do not ship this slice alone.
+  heading and explicit-ID usage to `README.md`. Align the built-in exact
+  inventories on this green head: add the service to the no-response set in
+  `tests/actions/test_registration.py`, add its exact fields to
+  `US2_EXPECTED_FIELDS` in `tests/actions/test_localisation.py`, satisfy the
+  registration-driven heading check in `tests/test_documentation.py`, and add
+  it to `NO_RESPONSE_SERVICES` in `tests/actions/test_response_privacy.py`.
+  Keep the privacy chokepoint check on the `None` return path and rerun
+  `tests/test_response_pii_allowlist.py`, which imports that set; do not add
+  the action to response-call fixtures. Keep all equality checks and legacy
+  controls active. Keep omission fail-closed until C2; do not ship this
+  slice alone.
 
 **C1 exit**: Full exact-head CI on both red/green pairs; mocked explicit
 registry matrix proves zero writes on failed preconditions, one text-only
@@ -285,26 +301,35 @@ unique provable match writes. An unreadable eligible row blocks uniqueness.
 
 ### C2b: Omission mode and complete replacement help
 
+Land the passing-controls portion of T023 after C2a green and before the
+C2b red commit containing T022 and the failing help tests from T023.
+
 - [ ] T022 [P] [US2] Red: Cover registry-to-HTTP omission in
   `tests/actions/test_placeholder_marker_replacement.py`, with zero, one
   or multiple matches, partial schedule, duplicate ID, unreadable eligible
   versus terminal bodies and overlap. Pin
   one account when two have identical markers; account omission with multiple
   or an unusable selection makes no request; with a sole account it works.
-  Verify at most one text-only PATCH and guidance to check markers/reservation
-  or specify a fresh lookup ID as appropriate.
-- [ ] T023 [P] [US2] Add lifecycle regression controls in
+  Assert safe "no update submitted" guidance and zero PATCH for failed
+  binding, read, selection/edit preparation or admission; check
+  markers/reservation or specify a fresh lookup ID as appropriate. Prove
+  the omission-specific behavior rather than just the existing fail-closed
+  response. Verify one text-only PATCH on admitted success.
+- [ ] T023 [P] [US2] First add already-passing lifecycle controls in
   `tests/actions/test_scheduled_message_update_lifecycle.py` for no unsolicited
   schedule requests at setup/reload/idle, first/last-account registration and
-  unload in flight. Extend `tests/actions/test_localisation.py` to check
-  optional ID and help for both modes; mark only missing-behavior assertions
-  strict XFAIL and include them in the C2b red tests.
-- [ ] T024 [US2] Green T022–T023: Route only omitted IDs to marker selection in
+  unload in flight using the explicit-ID action already delivered by C1b.
+  Commit and push these tests alone without XFAIL or production changes; wait
+  for full exact-head CI before C2b red. Keep all lifecycle controls active
+  on red and green. Separately add genuinely failing optional-ID and dual-mode
+  help tests in `tests/actions/test_localisation.py`; prove their intended
+  failures and include only these strict-XFAIL nodes with T022 on C2b red.
+- [ ] T024 [US2] Green T022 and T023 help tests: Route only omitted IDs to marker
+  selection in
   `custom_components/hospitable/actions/replace_scheduled_message_placeholders.py`
-  and share the unchanged admission, literal edit and outcome path. Complete any
-  registration/lifecycle wiring in
-  `custom_components/hospitable/actions/__init__.py` using the existing
-  definitions. Keep account selection and cooldown on the pinned runtime.
+  and share the unchanged admission, literal edit and outcome path. Preserve
+  the existing registration/lifecycle behavior. Keep account selection and
+  cooldown on the pinned runtime.
 - [ ] T025 [US2] Complete replacement help for T023 in the C2b green commit:
   `custom_components/hospitable/services.yaml`,
   `custom_components/hospitable/strings.json`,
@@ -317,10 +342,10 @@ unique provable match writes. An unreadable eligible row blocks uniqueness.
   rule/reservation synchronization after API edits is unknown (do not claim
   detachment).
 
-**C exit**: Full exact-head CI on each C1/C2 red and green; registry matrix
-proves both modes' preconditions, body privacy, account isolation and no
-response data. **Deferred**: full cross-action script, trace boundary and
-adjacent-message effects to D.
+**C exit**: Full exact-head CI on each C1/C2 red and green and the separate
+T023 passing-controls head; registry matrix proves both modes' preconditions,
+body privacy, account isolation and no response data. **Deferred**: full
+cross-action script, trace boundary and adjacent-message effects to D.
 
 ## Final Phase / D: Integrated validation and polish
 
@@ -350,12 +375,10 @@ adjacent-message effects to D.
   needed, use its own strict-XFAIL red and separate green checkpoint, not an
   unmarked failing test or deferred unit test. Check that no feature XFAILs
   or temporary ignores remain.
-- [ ] T030 After green CI, conduct the synthetic author check in
-  `specs/007-scheduled-message-placeholders/quickstart.md`. At least four of
-  five HA automation authors must edit the intended message the first time
-  within two minutes and explain what to do if confirmation fails. Record
-  counts and outcome; with fewer than five, report human usability (spec 007
-  SC-003) as unverified, not passed. No real account or guest data.
+- [ ] T030 After green CI, follow the fixture, reset, timer and scoring rubric
+  in [the synthetic author check](quickstart.md#synthetic-author-check).
+  Record counts and outcome for spec 007 SC-003; with fewer than five,
+  report unverified, not passed. No real account or guest data.
 - [ ] T031 Record completed tasks and evidence in
   `specs/007-scheduled-message-placeholders/tasks.md` in a separate signed
   task-tracking commit, never bundled with code, tests or help. Recheck full
@@ -371,7 +394,7 @@ separately (spec 007 SC-003). No deferred automated tests remain.
 ```text
 Setup → A1 → A2 → B (US3) → C1a → C1b (US1)
                                     ↓
-                                 C2a → C2b (US2) → D
+                                 C2a → T023 controls → C2b (US2) → D
 ```
 
 US1 consumes the already present metadata-only lookup contract, not US3's
@@ -387,7 +410,7 @@ at once.
 | A2 / shared | T006 PATCH outcome tests and T007 cooldown/privacy tests | T008 |
 | B / US3 | T010 compatibility matrix and T011 registry privacy/help | T012–T013 |
 | C1 / US1 | T014 target tests and T015 literal edit tests; after C1a, T017 schema and T018 HTTP tests | T016, then T019 |
-| C2 / US2 | After the pure selector passes, T022 marker HTTP tests and T023 registration/help tests | T024–T025 |
+| C2 / US2 | After the separate T023 lifecycle gate, T022 marker HTTP tests and T023 red help tests | T024–T025 |
 | D / shared | T026 script fixtures and T027 privacy boundary tests | T029 |
 
 ## Implementation strategy
