@@ -207,11 +207,6 @@ async def test_both_legs_share_cooldown_but_other_account_is_isolated(
     assert len(calls) == 6
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red: spec 006 FR-009 failed preflight clears the PATCH throttle streak",
-    strict=True,
-)
 @pytest.mark.parametrize("rejected_status", [400, 401, 403, 404])
 async def test_preflight_rejection_does_not_reset_throttle_streak(
     clock: list[float], synthetic_token: str, rejected_status: int

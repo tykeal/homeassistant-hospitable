@@ -5,6 +5,7 @@
 import asyncio
 from typing import Any
 from unittest.mock import patch
+from zoneinfo import ZoneInfoNotFoundError
 
 import httpx2 as httpx
 import pytest
@@ -12,6 +13,7 @@ import respx
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.hospitable.actions import scheduled_message_time
 from custom_components.hospitable.api import schedule_transport, scheduled_messages
 from custom_components.hospitable.api.auth import TokenProvider, build_auth_headers
 from tests.actions.test_edit_scheduled_message import (
@@ -122,6 +124,26 @@ async def test_verified_zero_offset_iana_key_is_not_literal_utc_fallback(
     )
     assert await call_update(hass, TIME_DATA, service=RESCHEDULE) is None
     assert [method for method, _ in schedule_calls(respx_router)] == ["GET", "PATCH"]
+
+
+async def test_zone_unavailable_after_decode_never_patches(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+) -> None:
+    """An IANA key in the decoded row is not proof its rules can be loaded."""
+    await loaded_config_entry_factory(hass)
+    respx_router.get(URL).respond(200, json={"data": [PENDING]})
+    with (
+        patch.object(
+            scheduled_message_time,
+            "ZoneInfo",
+            side_effect=ZoneInfoNotFoundError("mock missing zone rules"),
+        ),
+        pytest.raises(ServiceValidationError, match=r"No update submitted.*time zone"),
+    ):
+        await call_update(hass, TIME_DATA, service=RESCHEDULE)
+    assert [method for method, _ in schedule_calls(respx_router)] == ["GET"]
 
 
 @pytest.mark.parametrize("due", ["original", "requested"])

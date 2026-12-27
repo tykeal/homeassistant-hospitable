@@ -114,7 +114,6 @@ class HospitableWriteClient(HospitableApiClient):
         if status == 429:
             raise self._schedule.cooldown.throttle(response, endpoint)
         if status in SCHEDULE_REJECTIONS:
-            self._schedule.cooldown.complete()
             raise schedule_status_error(response, endpoint)
         result = (
             await self._schedule.executor(decode_schedule, response)
