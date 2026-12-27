@@ -33,11 +33,6 @@ from tests.actions.test_placeholder_explicit_replacement import (
 _PRIVATE = "mock-private-schema-input"
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T017 / spec 007 FR-003, FR-004: native pair ingress is absent",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "pairs",
     [
@@ -70,11 +65,6 @@ async def test_replacement_accepts_native_pair_shapes_without_coercion(
     assert [call[0] for call in provider_calls(respx_router)] == ["GET", "PATCH"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T017 / spec 007 FR-004, FR-012: strict private ingress is absent",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "data",
     [
@@ -128,11 +118,6 @@ async def test_replacement_rejects_invalid_inputs_before_any_request(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-003, FR-012: replacement registration is absent",
-    strict=True,
-)
 async def test_replacement_registers_as_no_response(
     hass: HomeAssistant, loaded_config_entry_factory: LoadEntry
 ) -> None:
@@ -143,11 +128,6 @@ async def test_replacement_registers_as_no_response(
     assert declared.supports_response is SupportsResponse.NONE
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-003, FR-012: no-response privacy gate is absent",
-    strict=True,
-)
 async def test_replacement_rejects_response_requests_without_http(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -163,11 +143,6 @@ async def test_replacement_rejects_response_requests_without_http(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=KeyError,
-    reason="T018 / spec 007 FR-004, FR-013: localized explicit editing help is absent",
-    strict=True,
-)
 def test_explicit_replacement_help_declares_native_input_and_trace_warning() -> None:
     """Provide exact fields, a native object selector and safe usage in all help."""
     services = yaml.safe_load((INTEGRATION / "services.yaml").read_text())
@@ -187,11 +162,6 @@ def test_explicit_replacement_help_declares_native_input_and_trace_warning() -> 
         )
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-013: replacement README heading is absent",
-    strict=True,
-)
 def test_readme_has_dedicated_explicit_replacement_help() -> None:
     """Describe the public action in its own section without delivery promises."""
     readme = (INTEGRATION.parents[1] / "README.md").read_text()

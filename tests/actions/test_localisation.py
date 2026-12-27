@@ -111,6 +111,12 @@ US2_EXPECTED_FIELDS = {
         "include_message",
     },
     "edit_scheduled_message": {"scheduled_message_id", "message", "config_entry_id"},
+    "replace_scheduled_message_placeholders": {
+        "reservation_uuid",
+        "scheduled_message_id",
+        "config_entry_id",
+        "replacements",
+    },
     "reschedule_scheduled_message": {
         "reservation_uuid",
         "scheduled_message_id",

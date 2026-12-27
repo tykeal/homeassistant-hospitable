@@ -8,6 +8,10 @@ from fractions import Fraction
 from custom_components.hospitable.api.scheduled_messages import ScheduledMessage
 
 
+class PlaceholderPreparationError(ValueError):
+    """Carry only fixed, caller-safe guidance for an unsafe edit."""
+
+
 def _pending_after(row: ScheduledMessage, cutoff: Fraction) -> bool:
     """Require affirmative pending state and an exact future send instant."""
     instant = row.exact_scheduled_for
@@ -41,11 +45,13 @@ def select_explicit_target(
     """Select exactly the supplied ID, counting even inactive occurrences."""
     matches = [row for row in rows if row.id == identifier]
     if len(matches) != 1 or not _pending_after(matches[0], cutoff):
-        raise ValueError("Verify that the selected ID identifies one pending message.")
+        raise PlaceholderPreparationError(
+            "Verify that the selected ID identifies one pending message."
+        )
     chosen = matches[0]
     body = _readable_body(chosen)
     if body is None or not all(marker in body for marker in markers):
-        raise ValueError(
+        raise PlaceholderPreparationError(
             "Check that the selected message has readable text with all markers."
         )
     return chosen
@@ -57,7 +63,9 @@ def apply_literal_replacements(body: str, pairs: Sequence[tuple[str, str]]) -> s
     for marker, value in pairs:
         start = body.find(marker)
         if not marker or start == -1:
-            raise ValueError("Check that every marker occurs in the message.")
+            raise PlaceholderPreparationError(
+                "Check that every marker occurs in the message."
+            )
         while start != -1:
             spans.append((start, start + len(marker), value))
             start = body.find(marker, start + 1)
@@ -66,11 +74,15 @@ def apply_literal_replacements(body: str, pairs: Sequence[tuple[str, str]]) -> s
     cursor = 0
     for start, end, value in sorted(spans):
         if start < cursor:
-            raise ValueError("Use markers whose occurrences do not overlap.")
+            raise PlaceholderPreparationError(
+                "Use markers whose occurrences do not overlap."
+            )
         pieces.extend((body[cursor:start], value))
         cursor = end
     pieces.append(body[cursor:])
     result = "".join(pieces)
     if not result.strip():
-        raise ValueError("Keep some non-whitespace text in the edited message.")
+        raise PlaceholderPreparationError(
+            "Keep some non-whitespace text in the edited message."
+        )
     return result

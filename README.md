@@ -382,6 +382,32 @@ lookup. If Hospitable does not confirm an update, it may still have applied.
 Check the message in Hospitable before deciding whether to try again. The
 integration does not retry either update automatically.
 
+### `hospitable.replace_scheduled_message_placeholders`
+
+Fill literal markers in the resolved text of a pending message. Use the
+`reservation_uuid` and exact `scheduled_message_id` from the same scheduled
+message lookup. Use the same `config_entry_id` if you have multiple
+Hospitable accounts. An invalid ID never selects another message.
+
+```yaml
+action: hospitable.replace_scheduled_message_placeholders
+data:
+  reservation_uuid: "11111111-2222-4333-8444-555555555555"
+  scheduled_message_id: "mock-scheduled-message"
+  replacements: ["<ITEM>", "000_SAMPLE"]
+```
+
+Use a native `[marker, value]` pair or a nonempty list of pairs, not a
+string containing YAML. Quote numeric-looking text and use `""` for
+deletion. Markers are case-sensitive; the action replaces all matching
+occurrences in the original text and rejects overlapping matches or a
+blank result.
+
+This action does not send immediately, change the scheduled time, or
+return response data. If Hospitable does not confirm the edit, check the
+message there before editing again. Home Assistant automation traces may
+retain private inputs; do not share those traces.
+
 ### `hospitable.find_reservation`
 
 Returns one reservation's detail. Takes `entity_id` or

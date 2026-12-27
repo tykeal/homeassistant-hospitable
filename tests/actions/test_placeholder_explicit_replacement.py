@@ -15,7 +15,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.hospitable.actions import scheduled_message_placeholders
+from custom_components.hospitable.actions import (
+    replace_scheduled_message_placeholders,
+    scheduled_message_placeholders,
+)
 from custom_components.hospitable.api import write_client
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.const import DOMAIN
@@ -81,11 +84,6 @@ def assert_sanitized(error: HomeAssistantError) -> None:
         assert private not in str(error)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-006, FR-009: explicit one-PATCH action is absent",
-    strict=True,
-)
 @pytest.mark.parametrize("neighbor_body", [ORIGINAL, None, {"mock": "unreadable"}])
 async def test_explicit_replacement_only_changes_the_target(
     hass: HomeAssistant,
@@ -116,11 +114,6 @@ async def test_explicit_replacement_only_changes_the_target(
     ]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-006, FR-008: failed explicit preflight is absent",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "envelope", "data"),
     [
@@ -163,11 +156,6 @@ async def test_explicit_preflight_failures_submit_no_update(
     assert [call[0] for call in provider_calls(respx_router)] == ["GET"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-005, FR-010, FR-011: safe leg-specific errors absent",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("leg", "status", "guidance"),
     [
@@ -220,11 +208,6 @@ async def test_replacement_errors_distinguish_preflight_and_dispatch(
     )
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-006, FR-009: exact time admission is absent",
-    strict=True,
-)
 @pytest.mark.parametrize("crossing", ["never", "transform", "auth"])
 async def test_replacement_uses_the_exact_original_instant_at_dispatch(
     hass: HomeAssistant,
@@ -236,10 +219,6 @@ async def test_replacement_uses_the_exact_original_instant_at_dispatch(
     """Admit a positive submicrosecond difference unless it elapses before PATCH."""
     await loaded_config_entry_factory(hass)
     require_replacement(hass)
-    from custom_components.hospitable.actions import (  # type: ignore[attr-defined]
-        replace_scheduled_message_placeholders,
-    )
-
     early = datetime.fromisoformat("2030-01-02T00:00:00Z")
     late = datetime.fromisoformat("2030-01-02T00:00:00.000001Z")
     clock = Mock()
@@ -282,11 +261,6 @@ async def test_replacement_uses_the_exact_original_instant_at_dispatch(
     )
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-005, FR-010: pinned pre-dispatch admission is absent",
-    strict=True,
-)
 @pytest.mark.parametrize("change", ["reload", "cooldown"])
 async def test_replacement_rechecks_the_pinned_entry_and_cooldown(
     hass: HomeAssistant,
@@ -327,11 +301,6 @@ async def test_replacement_rechecks_the_pinned_entry_and_cooldown(
     assert [call[0] for call in provider_calls(respx_router)] == ["GET"]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T018 / spec 007 FR-005: replacement account binding is absent",
-    strict=True,
-)
 @pytest.mark.parametrize("target", ["ambiguous", "unknown", "unloaded"])
 async def test_unusable_replacement_account_never_reaches_http(
     hass: HomeAssistant,

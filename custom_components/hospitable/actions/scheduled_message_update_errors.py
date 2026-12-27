@@ -47,20 +47,33 @@ _GUIDANCE: dict[type[HospitableError], str] = {
 
 
 def update_error(
-    error: HospitableError, selected: BoundScheduleUpdate, *, preflight: bool = False
+    error: HospitableError,
+    selected: BoundScheduleUpdate,
+    *,
+    preflight: bool = False,
+    replacement: bool = False,
 ) -> HomeAssistantError:
     """Return fixed guidance and reauthenticate only the current selected load."""
     if isinstance(error, HospitableAuthError) and selected.is_current():
         selected.entry.async_start_reauth(selected.hass)
     if isinstance(error, HospitableRateLimitError):
         wait = ceil(error.retry_after or 0)
-        prefix = "No update submitted. " if preflight or error.status is None else ""
+        if preflight or error.status is None:
+            prefix = "No update submitted. "
+        elif replacement:
+            prefix = "Hospitable rejected the update. "
+        else:
+            prefix = ""
         return HomeAssistantError(
             f"{prefix}Hospitable is throttling schedule updates; "
             f"retry in {wait} seconds."
         )
     if preflight:
         return _preflight_error(error)
+    if replacement and isinstance(error, HospitableScheduleAdmissionError):
+        return HomeAssistantError(
+            "No update submitted. Check the selected account and the pending schedule."
+        )
     guidance = _GUIDANCE.get(
         type(error), _GUIDANCE[HospitableScheduleIndeterminateError]
     )

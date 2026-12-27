@@ -122,6 +122,32 @@ reschedule_scheduled_message:
       example: "2030-07-01 10:00"
       selector:
         text:
+replace_scheduled_message_placeholders:
+  description: >-
+    Fill markers in a pending message without changing its send time.
+    Home Assistant traces may retain private input.
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: hospitable
+    reservation_uuid:
+      required: true
+      example: 11111111-2222-4333-8444-555555555555
+      selector:
+        text:
+    scheduled_message_id:
+      description: Copy the exact message ID from the reservation lookup.
+      required: false
+      example: mock-scheduled-message
+      selector:
+        text:
+    replacements:
+      required: true
+      example: '["<ITEM>", "000_SAMPLE"]'
+      selector:
+        object:
 find_reservation:
   fields:
     config_entry_id:
