@@ -56,11 +56,6 @@ def test_registration_table_is_declarative() -> None:
         assert definition.supports_response is SupportsResponse.ONLY, definition.name
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled action registration (spec 005 FR-001)",
-    strict=True,
-)
 def test_all_services_are_declared_with_their_response_mode() -> None:
     """All actions sit in the one table, each response-only.
 
@@ -184,11 +179,6 @@ async def test_services_survive_until_the_last_entry_unloads(
     )
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled service lifecycle (spec 005 FR-002, spec 005 FR-007)",
-    strict=True,
-)
 async def test_scheduled_action_unloads_without_dispatch(
     hass: Any,
     loaded_config_entry_factory: Callable[..., Coroutine[Any, Any, Any]],

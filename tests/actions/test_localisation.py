@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -119,11 +117,6 @@ US2_EXPECTED_FIELDS = {
 }
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled service YAML declaration (spec 005 FR-001)",
-    strict=True,
-)
 def test_every_registered_service_is_declared_in_services_yaml() -> None:
     """The registration table and ``services.yaml`` agree exactly.
 
@@ -144,11 +137,6 @@ def test_every_registered_service_is_declared_in_services_yaml() -> None:
         assert set(declared[service]) == fields, service
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled service translation (spec 005 FR-001)",
-    strict=True,
-)
 def test_every_registered_service_is_translated() -> None:
     """Both translation files cover every registered service and field.
 
@@ -189,11 +177,6 @@ def _scheduled_help() -> list[dict[str, Any]]:
     return declarations
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled targeting and result help (spec 005 FR-001, spec 005 FR-005)",
-    strict=True,
-)
 def test_scheduled_help_explains_the_response_contract() -> None:
     """Give authors actionable UUID, response variable and next-message guidance."""
     declarations = _scheduled_help()

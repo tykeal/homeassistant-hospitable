@@ -4,7 +4,11 @@
 
 from __future__ import annotations
 
+import re
+from typing import Any, TypeGuard
+
 import probatio as vol
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
@@ -67,6 +71,27 @@ _RESERVATION_TARGET = {
 }
 
 GET_MESSAGES_SCHEMA = vol.Schema(dict(_RESERVATION_TARGET))
+
+_UUID_TEXT = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I
+)
+
+
+def is_reservation_uuid(value: object) -> TypeGuard[str]:
+    """Accept only explicit UUID text, without trimming or coercion."""
+    return isinstance(value, str) and _UUID_TEXT.fullmatch(value) is not None
+
+
+def _scheduled_target(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate the UUID-only scheduled action fields before dispatch."""
+    if set(data) != {ATTR_RESERVATION_UUID}:
+        raise ServiceValidationError("Provide reservation_uuid as the only target.")
+    if not is_reservation_uuid(data[ATTR_RESERVATION_UUID]):
+        raise ServiceValidationError("reservation_uuid must be a reservation UUID.")
+    return data
+
+
+GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(_scheduled_target)
 
 # contracts/services.md marks find_reservation's reservation_uuid as
 # required. FR-044 is broader and governs: a service that targets a

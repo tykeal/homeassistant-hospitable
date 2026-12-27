@@ -34,7 +34,12 @@ fall through the single-dict identity path unfiltered.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
+
+from homeassistant.core import ServiceResponse
+
+from custom_components.hospitable.api.scheduled_messages import ScheduledMessage
 
 # Objects known to carry guest identity and reduced to an allowlist.
 IDENTITY_KEYS = frozenset({"guest"})
@@ -62,6 +67,25 @@ LISTING_CONTACT = ("platform_email", "platform_picture")
 # opaque message author object; it carries the same fields as ``guest``
 # and has no returnable part (FR-047a).
 ALWAYS_DROPPED = frozenset({"profile_picture", "sender"})
+
+
+def project_scheduled_messages(
+    reservation_uuid: str, messages: Iterable[ScheduledMessage] | None
+) -> ServiceResponse:
+    """Allow only scheduled IDs and times; None represents the scoped 404."""
+    return {
+        "reservation_uuid": reservation_uuid,
+        "found": messages is not None,
+        "messages": [
+            {
+                "id": message.id,
+                "scheduled_send_time": message.scheduled_for.isoformat().replace(
+                    "+00:00", "Z"
+                ),
+            }
+            for message in messages or ()
+        ],
+    }
 
 
 def serialize_response(payload: Any, *, guest_contact: bool = False) -> Any:

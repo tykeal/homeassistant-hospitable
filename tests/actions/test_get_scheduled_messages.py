@@ -81,11 +81,6 @@ def _messages(result: ServiceResponse) -> list[dict[str, str]]:
     return cast("list[dict[str, str]]", messages)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No schedule filter (spec 005 FR-001, spec 005 FR-003, spec 005 FR-004)",
-    strict=True,
-)
 async def test_pending_messages_use_one_pre_io_cutoff(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -145,11 +140,6 @@ async def test_pending_messages_use_one_pre_io_cutoff(
     assert [str(request.url) for request in _schedule_calls(respx_router)] == [URL] * 3
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No response-only UUID validation (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("data", "return_response", "match"),
     [
@@ -176,11 +166,6 @@ async def test_invalid_dispatch_does_not_reach_transport(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled account selection (spec 005 FR-001, spec 005 FR-002)",
-    strict=True,
-)
 async def test_direct_uuid_requires_unambiguous_account(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -197,11 +182,6 @@ async def test_direct_uuid_requires_unambiguous_account(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled empty/missing distinction (spec 005 FR-003, spec 005 FR-005)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "data", "found"),
     [(200, [], True), (200, [_row("failed", failed=True)], True), (404, [], False)],
@@ -225,11 +205,6 @@ async def test_missing_or_empty_schedule(
     assert route.call_count == len(_schedule_calls(respx_router)) == 1
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No safe scheduled action errors (spec 005 FR-005, spec 005 FR-006)",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("response", "match", "reauth"),
     [
@@ -278,11 +253,6 @@ async def test_failed_lookups_never_return_data(
         assert route.call_count == 1
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No scheduled metadata privacy boundary (spec 005 FR-006, spec 005 FR-007)",
-    strict=True,
-)
 @pytest.mark.parametrize("contact_details", [False, True])
 async def test_response_errors_diagnostics_and_state_are_private(
     hass: HomeAssistant,
@@ -341,11 +311,6 @@ async def test_response_errors_diagnostics_and_state_are_private(
     assert route.call_count == len(_schedule_calls(respx_router)) == 3
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="No on-demand scheduled lifecycle (spec 005 FR-002, spec 005 FR-007)",
-    strict=True,
-)
 async def test_no_scheduled_fetch_until_invoked(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,

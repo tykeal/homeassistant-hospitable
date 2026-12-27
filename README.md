@@ -274,6 +274,11 @@ so the whole thread comes back in one response. Message bodies are
 returned to the caller but are never logged and never stored as entity
 attributes.
 
+### `hospitable.get_scheduled_messages`
+
+Looks up upcoming automated messages for a reservation UUID on demand.
+This read-only action returns scheduled message IDs and send times.
+
 ### `hospitable.find_reservation`
 
 Returns one reservation's detail. Takes `entity_id` or
