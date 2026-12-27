@@ -8,37 +8,47 @@ pr-template: "- $PR_TITLE @$PR_AUTHOR (#$PR_NUMBER)"
 sort-direction: ascending
 categories:
   - title: "💥 Breaking Change 💥"
-    labels:
-      - "breaking-change"
+    semver-increment: major
+    when:
+      labels:
+        - "breaking-change"
   - title: "✨ New Features ✨"
-    labels:
-      - "enhancement"
-      - "feature"
+    semver-increment: minor
+    when:
+      labels:
+        - "enhancement"
+        - "feature"
   - title: "🐛 Bug Fixes 🐛"
-    labels:
-      - "fix"
-      - "bugfix"
-      - "bug"
+    when:
+      labels:
+        - "fix"
+        - "bugfix"
+        - "bug"
   - title: "⚡ Performance ⚡"
-    labels:
-      - "performance"
+    when:
+      labels:
+        - "performance"
   - title: "🔧 Maintenance 🔧"
-    labels:
-      - "chore"
-      - "documentation"
-      - "maintenance"
-      - "repo"
-      - "dependencies"
-      - "github_actions"
-      - "refactor"
-      - "style"
-      - "build"
-      - "revert"
+    when:
+      labels:
+        - "chore"
+        - "documentation"
+        - "maintenance"
+        - "repo"
+        - "dependencies"
+        - "github_actions"
+        - "refactor"
+        - "style"
+        - "build"
+        - "revert"
   - title: "🎓 Code Quality 🎓"
-    labels:
-      - "code-quality"
-      - "CI"
-      - "test"
+    when:
+      labels:
+        - "code-quality"
+        - "CI"
+        - "test"
+  - type: version-resolver
+    semver-increment: patch
 autolabeler:
   - label: "breaking-change"
     title:
@@ -76,30 +86,6 @@ autolabeler:
   - label: "build"
     title:
       - '/^build(\([^)]+\))?:/i'
-version-resolver:
-  major:
-    labels:
-      - "breaking-change"
-  minor:
-    labels:
-      - "feature"
-      - "enhancement"
-  patch:
-    labels:
-      - "bug"
-      - "fix"
-      - "bugfix"
-      - "performance"
-      - "refactor"
-      - "style"
-      - "build"
-      - "chore"
-      - "documentation"
-      - "CI"
-      - "test"
-      - "code-quality"
-      - "revert"
-  default: patch
 # The release body is header + template. The release-drafter workflow
 # appends the reno notes from releasenotes/notes/ to the header (see
 # scripts/render_release_notes.py), placing them between the downloads
