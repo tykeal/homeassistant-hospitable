@@ -15,6 +15,7 @@ from custom_components.hospitable.actions import (
 )
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.client import HospitableApiClient
+from custom_components.hospitable.api.scheduled_messages import ScheduleCooldown
 from custom_components.hospitable.const import (
     CONF_ACCOUNT_NAMESPACE,
     CONF_AWAITING_HOST_REPLY,
@@ -84,35 +85,10 @@ def _known_property_ids(
     return known
 
 
-async def async_setup_entry(hass: Any, entry: Any) -> bool:
-    """Set up one Hospitable config entry and forward the sensor platform."""
-    # Checked before the first poll so an already expired token is
-    # named in its own repair issue even when setup then fails with an
-    # auth error (spec 001 OQ-007).
-    async_track_token_expiry(hass, entry)
-    client = HospitableApiClient(
-        StaticTokenProvider(entry.data[CONF_TOKEN]),
-        get_async_client(hass),
-        schedule_executor=hass.async_add_executor_job,
-    )
-    properties_coordinator = HospitablePropertiesCoordinator(
-        hass,
-        client,
-        config_entry=entry,
-        interval_minutes=entry.options.get(CONF_PROPERTY_INTERVAL),
-    )
-    await properties_coordinator.async_config_entry_first_refresh()
-
-    account_namespace = entry.data[CONF_ACCOUNT_NAMESPACE]
-    selected_properties = set(entry.options.get(CONF_SELECTED_PROPERTIES, []))
-    properties = properties_coordinator.data or {}
-    selected = sorted(selected_properties or set(properties))
-
-    registry = dr.async_get(hass)
-    known = sorted(
-        set(selected) | _known_property_ids(registry, entry.entry_id, account_namespace)
-    )
-
+async def _async_setup_booking_coordinators(
+    hass: Any, entry: Any, client: HospitableApiClient, selected: list[str]
+) -> dict[str, Any]:
+    """Start the reservation, calendar and optional task read coordinators."""
     # Built only when the user opted in. With the option off there is no
     # fetcher, so the message endpoint cannot be reached at all rather
     # than merely being unused (FR-038, FR-038a).
@@ -151,7 +127,6 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
     await calendar_coordinator.async_refresh()
 
     coordinators: dict[str, Any] = {
-        "properties": properties_coordinator,
         "reservations": reservations_coordinator,
         "calendar": calendar_coordinator,
     }
@@ -173,7 +148,41 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
         # entities report unavailable until the next successful poll.
         await tasks_coordinator.async_refresh()
         coordinators["tasks"] = tasks_coordinator
+    return coordinators
 
+
+async def async_setup_entry(hass: Any, entry: Any) -> bool:
+    """Set up one Hospitable config entry and forward the sensor platform."""
+    # Checked before the first poll so an already expired token is
+    # named in its own repair issue even when setup then fails with an
+    # auth error (spec 001 OQ-007).
+    async_track_token_expiry(hass, entry)
+    token_provider = StaticTokenProvider(entry.data[CONF_TOKEN])
+    client = HospitableApiClient(
+        token_provider,
+        get_async_client(hass),
+        schedule_executor=hass.async_add_executor_job,
+    )
+    properties_coordinator = HospitablePropertiesCoordinator(
+        hass,
+        client,
+        config_entry=entry,
+        interval_minutes=entry.options.get(CONF_PROPERTY_INTERVAL),
+    )
+    await properties_coordinator.async_config_entry_first_refresh()
+
+    account_namespace = entry.data[CONF_ACCOUNT_NAMESPACE]
+    selected_properties = set(entry.options.get(CONF_SELECTED_PROPERTIES, []))
+    properties = properties_coordinator.data or {}
+    selected = sorted(selected_properties or set(properties))
+    registry = dr.async_get(hass)
+    known = sorted(
+        set(selected) | _known_property_ids(registry, entry.entry_id, account_namespace)
+    )
+    coordinators: dict[str, Any] = {"properties": properties_coordinator}
+    coordinators.update(
+        await _async_setup_booking_coordinators(hass, entry, client, selected)
+    )
     for property_id in known:
         property_model = properties.get(property_id)
         registry.async_get_or_create(
@@ -186,6 +195,8 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
     remove_listener = entry.add_update_listener(_async_update_options)
     entry.runtime_data = {
         "client": client,
+        "token_provider": token_provider,
+        "schedule_cooldown": ScheduleCooldown(),
         "coordinators": coordinators,
         "selected_property_ids": selected,
         "known_property_ids": known,

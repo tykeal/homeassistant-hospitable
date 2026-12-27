@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 Andrew Grimberg <tykeal@bardicgrove.org>
+# SPDX-License-Identifier: Apache-2.0
+"""Translate scheduled-message outcomes without exposing provider details."""
+
+from math import ceil
+
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.hospitable.actions.helpers import BoundScheduleUpdate
+from custom_components.hospitable.api.exceptions import (
+    HospitableAuthError,
+    HospitableError,
+    HospitableForbiddenError,
+    HospitableNotFoundError,
+    HospitableRateLimitError,
+    HospitableRequestValidationError,
+    HospitableScheduleAdmissionError,
+    HospitableScheduleIndeterminateError,
+    HospitableScopeError,
+)
+
+_GUIDANCE: dict[type[HospitableError], str] = {
+    HospitableAuthError: (
+        "Hospitable rejected the token. Reauthenticate the selected account."
+    ),
+    HospitableForbiddenError: (
+        "Hospitable denied access. Check the selected account's access."
+    ),
+    HospitableScopeError: (
+        "The selected account lacks the required API scope. Check its API access."
+    ),
+    HospitableNotFoundError: (
+        "The message was not found in the selected account or is no longer available "
+        "for editing. Check the account and look up the pending schedule again."
+    ),
+    HospitableRequestValidationError: (
+        "Hospitable rejected the update. Check the input and the pending schedule."
+    ),
+    HospitableScheduleAdmissionError: (
+        "No update submitted. Check the selected account and the action inputs."
+    ),
+    HospitableScheduleIndeterminateError: (
+        "Hospitable did not confirm the update. Check the message in Hospitable "
+        "before deciding whether to try again."
+    ),
+}
+
+
+def update_error(
+    error: HospitableError, selected: BoundScheduleUpdate
+) -> HomeAssistantError:
+    """Return fixed guidance and reauthenticate only the current selected load."""
+    if isinstance(error, HospitableAuthError) and selected.is_current():
+        selected.entry.async_start_reauth(selected.hass)
+    if isinstance(error, HospitableRateLimitError):
+        wait = ceil(error.retry_after or 0)
+        prefix = "No update submitted. " if error.status is None else ""
+        return HomeAssistantError(
+            f"{prefix}Hospitable is throttling schedule updates; "
+            f"retry in {wait} seconds."
+        )
+    guidance = _GUIDANCE.get(
+        type(error), _GUIDANCE[HospitableScheduleIndeterminateError]
+    )
+    return HomeAssistantError(guidance)

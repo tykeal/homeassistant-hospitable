@@ -78,6 +78,24 @@ get_scheduled_messages:
       example: 11111111-2222-3333-4444-555555555555
       selector:
         text:
+edit_scheduled_message:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: hospitable
+    scheduled_message_id:
+      required: true
+      example: mock-scheduled-message
+      selector:
+        text:
+    message:
+      required: true
+      example: Please check the welcome guide for parking instructions.
+      selector:
+        text:
+          multiline: true
 find_reservation:
   fields:
     config_entry_id:

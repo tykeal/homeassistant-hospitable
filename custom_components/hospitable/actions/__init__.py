@@ -24,6 +24,9 @@ from homeassistant.core import (
     SupportsResponse,
 )
 
+from custom_components.hospitable.actions.edit_scheduled_message import (
+    async_handle_edit_scheduled_message,
+)
 from custom_components.hospitable.actions.find_reservation import (
     async_handle_find_reservation,
 )
@@ -44,6 +47,7 @@ from custom_components.hospitable.actions.list_properties import (
     async_handle_list_properties,
 )
 from custom_components.hospitable.actions.schemas import (
+    EDIT_SCHEDULED_MESSAGE_SCHEMA,
     FIND_RESERVATION_SCHEMA,
     GET_MESSAGES_SCHEMA,
     GET_PROPERTY_INFO_SCHEMA,
@@ -58,12 +62,13 @@ from custom_components.hospitable.actions.send_message import (
 from custom_components.hospitable.const import DOMAIN
 
 ServiceHandler = Callable[
-    [HomeAssistant, ServiceCall], Coroutine[Any, Any, ServiceResponse]
+    [HomeAssistant, ServiceCall], Coroutine[Any, Any, ServiceResponse | None]
 ]
 
 SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_GET_MESSAGES = "get_messages"
 SERVICE_GET_SCHEDULED_MESSAGES = "get_scheduled_messages"
+SERVICE_EDIT_SCHEDULED_MESSAGE = "edit_scheduled_message"
 SERVICE_FIND_RESERVATION = "find_reservation"
 SERVICE_GET_RESERVATIONS = "get_reservations"
 SERVICE_GET_PROPERTY_INFO = "get_property_info"
@@ -99,6 +104,12 @@ SERVICE_DEFINITIONS: tuple[ServiceDefinition, ...] = (
         supports_response=SupportsResponse.ONLY,
     ),
     ServiceDefinition(
+        name=SERVICE_EDIT_SCHEDULED_MESSAGE,
+        schema=EDIT_SCHEDULED_MESSAGE_SCHEMA,
+        handler=async_handle_edit_scheduled_message,
+        supports_response=SupportsResponse.NONE,
+    ),
+    ServiceDefinition(
         name=SERVICE_FIND_RESERVATION,
         schema=FIND_RESERVATION_SCHEMA,
         handler=async_handle_find_reservation,
@@ -125,7 +136,7 @@ SERVICE_DEFINITIONS: tuple[ServiceDefinition, ...] = (
 )
 
 
-BoundHandler = Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]
+BoundHandler = Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse | None]]
 
 
 def _bind(handler: ServiceHandler) -> BoundHandler:
@@ -138,7 +149,7 @@ def _bind(handler: ServiceHandler) -> BoundHandler:
         A callable taking only the call.
     """
 
-    async def _run(call: ServiceCall) -> ServiceResponse:
+    async def _run(call: ServiceCall) -> ServiceResponse | None:
         """Invoke the bound handler.
 
         Args:

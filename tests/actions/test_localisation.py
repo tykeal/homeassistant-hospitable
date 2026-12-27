@@ -105,6 +105,7 @@ US2_EXPECTED_FIELDS = {
     },
     "get_messages": {"config_entry_id", "entity_id", "reservation_uuid"},
     "get_scheduled_messages": {"reservation_uuid", "entity_id", "config_entry_id"},
+    "edit_scheduled_message": {"scheduled_message_id", "message", "config_entry_id"},
     "find_reservation": {"config_entry_id", "entity_id", "reservation_uuid"},
     "get_reservations": {
         "config_entry_id",

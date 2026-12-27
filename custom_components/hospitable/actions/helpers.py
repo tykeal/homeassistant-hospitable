@@ -11,6 +11,7 @@ entries for the domain.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -30,6 +31,8 @@ from custom_components.hospitable.actions.schemas import (
 )
 from custom_components.hospitable.api.auth import StaticTokenProvider
 from custom_components.hospitable.api.client import HospitableApiClient
+from custom_components.hospitable.api.scheduled_messages import ScheduleCooldown
+from custom_components.hospitable.api.write_client import HospitableWriteClient
 from custom_components.hospitable.const import (
     CONF_ACCOUNT_NAMESPACE,
     CONF_GUEST_CONTACT_DETAILS,
@@ -117,13 +120,14 @@ def loaded_entries(hass: HomeAssistant) -> list[ConfigEntry]:
 
 
 def resolve_config_entry(
-    hass: HomeAssistant, config_entry_id: str | None
+    hass: HomeAssistant, config_entry_id: str | None, *, for_update: bool = False
 ) -> ConfigEntry:
     """Select the Hospitable account a service call acts on.
 
     Args:
         hass: Home Assistant instance.
         config_entry_id: Explicitly requested entry id, if any.
+        for_update: State that no update was submitted on selection failures.
 
     Returns:
         The selected config entry.
@@ -133,24 +137,82 @@ def resolve_config_entry(
             is unknown or not loaded, or the choice is ambiguous.
     """
     entries = loaded_entries(hass)
+    prefix = "No update submitted. " if for_update else ""
     if config_entry_id is not None:
         for entry in entries:
             if entry.entry_id == config_entry_id:
                 return entry
         raise ServiceValidationError(
-            f"No loaded Hospitable account matches config entry "
-            f"{config_entry_id}. Check the entry is set up and enabled."
+            f"{prefix}No loaded Hospitable account matches the selection. "
+            "Check the entry is set up and enabled."
         )
     if not entries:
         raise ServiceValidationError(
-            "No Hospitable account is loaded. Set up the integration first."
+            f"{prefix}No Hospitable account is loaded. Set up the integration first."
         )
     if len(entries) > 1:
         raise ServiceValidationError(
-            "Several Hospitable accounts are loaded, so config_entry_id is "
+            f"{prefix}Several Hospitable accounts are loaded, so config_entry_id is "
             "required to say which one to use."
         )
     return entries[0]
+
+
+_UNAVAILABLE_UPDATE = (
+    "No update submitted. The selected Hospitable account is unavailable. "
+    "Check that it is loaded and try again."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class BoundScheduleUpdate:
+    """An action-only client tied to a single load of the selected account."""
+
+    hass: HomeAssistant = field(repr=False)
+    entry: ConfigEntry = field(repr=False)
+    runtime: dict[str, Any] = field(repr=False)
+    client: HospitableWriteClient = field(repr=False)
+
+    def is_current(self) -> bool:
+        """Return whether the exact selected entry and runtime are still usable."""
+        return (
+            self.entry.state is ConfigEntryState.LOADED
+            and self.hass.config_entries.async_get_entry(self.entry.entry_id)
+            is self.entry
+            and getattr(self.entry, "runtime_data", None) is self.runtime
+        )
+
+    def admit(self) -> None:
+        """Refuse dispatch against an entry that was unloaded or replaced."""
+        if not self.is_current():
+            raise ServiceValidationError(_UNAVAILABLE_UPDATE)
+
+
+def bind_schedule_update(
+    hass: HomeAssistant, config_entry_id: str | None
+) -> BoundScheduleUpdate:
+    """Use only the selected loaded runtime; never reconstruct it or fall back."""
+    entry = resolve_config_entry(hass, config_entry_id, for_update=True)
+    runtime = getattr(entry, "runtime_data", None)
+    if not isinstance(runtime, dict):
+        raise ServiceValidationError(_UNAVAILABLE_UPDATE)
+    provider = runtime.get("token_provider")
+    cooldown = runtime.get("schedule_cooldown")
+    if not isinstance(provider, StaticTokenProvider) or not isinstance(
+        cooldown, ScheduleCooldown
+    ):
+        raise ServiceValidationError(_UNAVAILABLE_UPDATE)
+    return BoundScheduleUpdate(
+        hass,
+        entry,
+        runtime,
+        HospitableWriteClient(
+            provider,
+            get_async_client(hass),
+            schedule_executor=hass.async_add_executor_job,
+            schedule_cooldown=cooldown,
+        ),
+    )
 
 
 def resolve_reservation_uuid(

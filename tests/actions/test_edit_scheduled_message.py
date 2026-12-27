@@ -51,11 +51,6 @@ async def call_update(
     return await hass.services.async_call(DOMAIN, service, data, blocking=True)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-002: edit action is not registered",
-    strict=True,
-)
 async def test_lookup_to_edit_changes_one_field_and_no_neighbor(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -102,11 +97,6 @@ async def test_lookup_to_edit_changes_one_field_and_no_neighbor(
     assert rows == [original | {"message": TEXT}, neighbor]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-005: edit validation boundary is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     "data",
     [
@@ -114,6 +104,7 @@ async def test_lookup_to_edit_changes_one_field_and_no_neighbor(
         {"scheduled_message_id": IDENTIFIER},
         EDIT_DATA | {"scheduled_message_id": ""},
         EDIT_DATA | {"scheduled_message_id": []},
+        EDIT_DATA | {"scheduled_message_id": "\ud800"},
         EDIT_DATA | {"message": " \n\t"},
         EDIT_DATA | {"message": 1},
         EDIT_DATA | {"config_entry_id": None},
@@ -139,11 +130,6 @@ async def test_edit_rejects_invalid_data_before_http(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-008: edit outcome mapping is missing",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("status", "guide"),
     [
@@ -194,11 +180,6 @@ async def test_edit_reports_outcome_without_fallback_or_replay(
         assert "No update submitted" not in str(caught.value)
 
 
-@pytest.mark.xfail(
-    raises=KeyError,
-    reason="TDD red phase: spec 006 FR-013: edit action help is missing",
-    strict=True,
-)
 def test_edit_help_explains_lookup_account_and_no_immediate_send() -> None:
     """Offer a matching selector schema and localized edit-only action help."""
     services = yaml.safe_load((INTEGRATION / "services.yaml").read_text())

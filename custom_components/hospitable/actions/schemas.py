@@ -8,6 +8,7 @@ import re
 from typing import TypeGuard
 
 import probatio as vol
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
@@ -16,6 +17,8 @@ ATTR_RESERVATION_UUID = "reservation_uuid"
 ATTR_BODY = "body"
 ATTR_IMAGES = "images"
 ATTR_SENDER_ID = "sender_id"
+ATTR_SCHEDULED_MESSAGE_ID = "scheduled_message_id"
+ATTR_MESSAGE = "message"
 
 # Upstream accepts at most three images, each at most 5MB. Only the
 # count is enforceable client-side; the size is not knowable from a URI.
@@ -89,6 +92,40 @@ GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(
         vol.Optional(ATTR_RESERVATION_UUID): object,
     }
 )
+
+
+def _nonblank_utf8(value: object) -> bool:
+    """Accept nonblank text that encodes as UTF-8 without normalization."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
+def _validate_update_fields(data: dict[str, object], required: set[str]) -> None:
+    """Check exact keys and types without exposing invalid service data to HA logs."""
+    allowed = required | {ATTR_CONFIG_ENTRY_ID}
+    if not required <= data.keys() <= allowed or not all(
+        _nonblank_utf8(value) for value in data.values()
+    ):
+        fields = ", ".join(sorted(required))
+        # HA logs raw service data on probatio.Invalid, so use a safe HA error.
+        raise ServiceValidationError(
+            f"No update submitted. Provide nonblank text for {fields}. "
+            "Only these fields and the optional config_entry_id are accepted."
+        )
+
+
+def _edit_update_data(data: dict[str, object]) -> dict[str, object]:
+    """Validate edit-only values before account selection or remote work."""
+    _validate_update_fields(data, {ATTR_SCHEDULED_MESSAGE_ID, ATTR_MESSAGE})
+    return data
+
+
+EDIT_SCHEDULED_MESSAGE_SCHEMA = vol.Schema(_edit_update_data)
 
 # contracts/services.md marks find_reservation's reservation_uuid as
 # required. FR-044 is broader and governs: a service that targets a

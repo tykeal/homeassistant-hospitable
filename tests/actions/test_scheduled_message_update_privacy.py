@@ -24,11 +24,6 @@ from tests.actions.test_edit_scheduled_message import (
 from tests.actions.test_get_scheduled_messages import LoadEntry
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-012: private edit action is missing",
-    strict=True,
-)
 async def test_update_observables_discard_caller_and_provider_details(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -70,7 +65,19 @@ async def test_update_observables_discard_caller_and_provider_details(
         assert failure.__context__ is failure.__cause__ is None
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     observed = repr((diagnostics, hass.states.async_all(), entry.runtime_data))
-    observed += caplog.text + repr([traceback.format_exception(e) for e in failures])
+    # Home Assistant owns its service-call bus; verify integration and HTTP emitters.
+    observed += repr([traceback.format_exception(e) for e in failures])
+    observed += "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith(
+            ("custom_components.hospitable", "httpx2", "httpcore2")
+        )
+    )
+    assert (
+        "Invalid data for service call hospitable.edit_scheduled_message"
+        not in caplog.text
+    )
     for private in (
         IDENTIFIER,
         UPDATE_URL,

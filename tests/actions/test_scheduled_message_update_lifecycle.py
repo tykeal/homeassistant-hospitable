@@ -38,11 +38,6 @@ def schedule_calls(router: respx.Router) -> list[tuple[str, str]]:
     ]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-004: edit account lifecycle is missing",
-    strict=True,
-)
 async def test_edit_load_select_unload_and_reload(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
@@ -70,11 +65,13 @@ async def test_edit_load_select_unload_and_reload(
     with pytest.raises(ServiceValidationError, match="No loaded Hospitable account"):
         await call_update(hass, EDIT_DATA | {"config_entry_id": "mock-unknown-account"})
     chosen = EDIT_DATA | {"config_entry_id": other.entry_id}
-    with (
-        patch.object(other, "runtime_data", None),
-        pytest.raises(ServiceValidationError, match="No update submitted"),
-    ):
-        await call_update(hass, chosen)
+    unavailable: dict[str, object] | None
+    for unavailable in (None, {}):
+        with (
+            patch.object(other, "runtime_data", unavailable),
+            pytest.raises(ServiceValidationError, match="No update submitted"),
+        ):
+            await call_update(hass, chosen)
     assert route.call_count == 1
     assert await call_update(hass, chosen) is None
     assert schedule_calls(respx_router)[-1] == ("PATCH", f"Bearer {SECOND_TOKEN}")
@@ -105,11 +102,6 @@ async def test_edit_load_select_unload_and_reload(
     ]
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="TDD red phase: spec 006 FR-011: runtime admission is missing",
-    strict=True,
-)
 async def test_edit_rechecks_runtime_after_token_await(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,

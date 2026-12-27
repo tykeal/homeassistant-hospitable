@@ -40,8 +40,6 @@ EXPECTED_SERVICES = {
 
 def test_registration_table_is_declarative() -> None:
     """Every service is declared once in a single registration table."""
-    from homeassistant.core import SupportsResponse
-
     from custom_components.hospitable.actions import (
         SERVICE_DEFINITIONS,
     )
@@ -53,16 +51,10 @@ def test_registration_table_is_declarative() -> None:
     for definition in SERVICE_DEFINITIONS:
         assert definition.schema is not None, definition.name
         assert definition.handler is not None, definition.name
-        assert definition.supports_response is SupportsResponse.ONLY, definition.name
 
 
 def test_all_services_are_declared_with_their_response_mode() -> None:
-    """All actions sit in the one table, each response-only.
-
-    Every service this integration exposes returns structured data and
-    fires no event, so ``SupportsResponse.ONLY`` is asserted per row
-    rather than assumed for the table as a whole.
-    """
+    """Keep existing response-only services and add no-response updates."""
     from homeassistant.core import SupportsResponse
 
     from custom_components.hospitable.actions import (
@@ -71,9 +63,11 @@ def test_all_services_are_declared_with_their_response_mode() -> None:
 
     by_name = {definition.name: definition for definition in SERVICE_DEFINITIONS}
 
-    assert set(by_name) == EXPECTED_SERVICES | {"get_scheduled_messages"}
-    for name, definition in by_name.items():
-        assert definition.supports_response is SupportsResponse.ONLY, name
+    responses = EXPECTED_SERVICES | {"get_scheduled_messages"}
+    assert set(by_name) == responses | {"edit_scheduled_message"}
+    for name in responses:
+        assert by_name[name].supports_response is SupportsResponse.ONLY, name
+    assert by_name["edit_scheduled_message"].supports_response is SupportsResponse.NONE
 
 
 async def test_setup_registers_all_five_services(hass: Any) -> None:

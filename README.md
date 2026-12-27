@@ -317,6 +317,13 @@ offset), ordered by send time, earliest first.
   rather than an empty schedule. Follow the error guidance for reauthentication
   or when to retry a throttled lookup.
 
+### `hospitable.edit_scheduled_message`
+
+Change only the text of one existing scheduled message. Use its
+`scheduled_message_id` from the lookup, your replacement `message`, and the
+same `config_entry_id` if you have multiple accounts. The scheduled time
+does not change. This action neither sends immediately nor returns data.
+
 ### `hospitable.find_reservation`
 
 Returns one reservation's detail. Takes `entity_id` or
