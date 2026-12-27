@@ -102,6 +102,25 @@ unsafe transport records without silencing unrelated clients or
 changing global log levels. Use fixed route templates for any safe
 integration diagnostics. Test with HTTP logging enabled.
 
+## Implementation Checkpoints
+
+Follow the [task checkpoint protocol](tasks.md#checkpoint-protocol-implementation-pr-only).
+For each red/green pair below, verify the intended failures with scoped
+`--runxfail`, then push a tests-only commit with explicit
+`xfail(raises=..., reason=..., strict=True)` markers. Wait for green
+required CI before implementing. Push the green commit separately, with
+those markers and temporary ignores removed and the increment passing.
+For every exit gate, run the full local gates and record the exact
+implementation PR head SHA and green required CI check URLs before
+advancing. Unit-level TDD is never deferred.
+
+| Checkpoint | Independently testable increment | Exit gates | Higher-level tests deferred until prerequisites exist |
+| --- | --- | --- | --- |
+| Client (T003–T012) | Mocked transport proves both single-field PATCH variants, scoped preflight, typed outcomes and cooldown; spec 005 lookup still passes. | Open the implementation PR at client red (T007); require exact-head green CI at T007 and T012 before building HA handlers. | New action registry tests wait for the respective edit or reschedule slice. |
+| Edit (T013–T021) | Lookup and edit through the HA registry change only text; verify the unchanged send instant and neighboring row without reschedule. | Exact-head green required CI at edit red (T016) and green (T021). | Reschedule registry and two-action lifecycle checks wait for reschedule; the full cross-action matrix waits for final verification. |
+| Reschedule (T022–T029) | Lookup and reschedule through the HA registry move one message across a DST offset change, leaving text and its neighbor unchanged without invoking edit. | Exact-head green required CI at reschedule red (T024) and green (T029), including two-action lifecycle coverage at green. | Full cross-action matrix and human usability wait for both actions and final user help. |
+| Final verification (T030–T034) | Run the full synthetic matrix across both actions and verify lookup compatibility, privacy and user help. | Exact-head green required CI at T032 before human evaluation, and again at T034 with coverage and review complete. | Human usability (T033) runs only after T032 is green and participants are available. Otherwise record **spec 006 SC-003 unverified** with the reason; automation is not a substitute. |
+
 ## Complexity Tracking
 
 No constitutional exception requested. The one preflight is necessary to
