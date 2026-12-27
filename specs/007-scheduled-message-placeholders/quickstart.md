@@ -31,6 +31,11 @@ with a synthetic fixture, not a live configuration. Record GET/PATCH
 counts and inspect the raw mock path and JSON. Freeze and advance UTC
 and monotonic time separately, including across awaits.
 
+Scope privacy assertions to integration-controlled output, including
+the registry's schema-error debug path that the integration can avoid.
+Home Assistant's separate tracing and service-event facilities are not
+redacted by the integration; keep synthetic traces local.
+
 ## Mocked validation scenarios
 
 | Scenario | Expected outcome |
@@ -42,14 +47,14 @@ and monotonic time separately, including across awaits.
 | Zero, one, multiple or unprovable marker matches | Only the unique, provable all-marker match writes. Subset and terminal/due rows do not qualify. Verify distinct actionable guidance for no match and ambiguity. |
 | Truncation/continuation, malformed metadata in an ineligible row, or otherwise valid chosen ID repeated by an ineligible row | For both targeting modes no PATCH. No next-page request. |
 | Repeated original markers, pattern-like strings, adjacent spans, inserted marker text, overlaps across different markers and with itself | Preserve untouched slices and exact case; do not scan inserted values. Reject overlaps independent of pair order. Empty deletion is allowed unless the complete output would be blank. |
-| Supplied null/blank/non-text ID, invalid UUID, numeric values, empty/invalid/duplicate pairs, non-boolean lookup flag, arbitrary unknown key carrying a private sentinel | Registry raises safe validation, no provider requests and no raw field name, value, cause or debug log. |
+| Supplied null/blank/non-text ID, invalid UUID, numeric values, empty/invalid/duplicate pairs, non-boolean lookup flag, arbitrary unknown key carrying a private sentinel | The registered schema raises `ServiceValidationError`, not `probatio.Invalid`. No provider requests, raw names or values in errors or their causes, or raw-data debug record from the registry's schema-error catch. |
 | Due at selection, during transformation, after token preparation or while awaiting confirmation decode | Due before dispatch means no PATCH. Due at the post-decode confirmation clock means indeterminate after one PATCH. Equality with now is due. |
 | Original instant a positive fraction of a microsecond ahead of a whole-microsecond cutoff | Still future for replacement selection and admission. Crossing that instant during preparation blocks dispatch. Legacy lookup cutoff and formatting stay unchanged. |
 | PATCH confirms exact text and equivalent offset timestamp; or changes ID/body/instant, is terminal, loses transport or returns unexpected status | Only exact pending future confirmation succeeds. Include unequal sub-microsecond instants and a same-instant spelling change. Indeterminate advises checking before another edit; never follows up or retries. Definite rejection does not infer terminal state. |
 | 401/403/429 on each leg; cooldown starts between GET and PATCH or during token preparation; concurrent completion and deadline boundary | Only selected 401 triggers reauth; no replay. A blocked dispatch is never attempted. Verify valid wait/reset and fallback jitter, no deadline shortening, resume at expiry and independent entry/read-only/update cooldown behavior. |
 | Standalone lookup cooldown starts during awaited authentication; 429 with usable reset and no usable `Retry-After` | No lookup dispatch while cooling down, even across changes to `include_message`. Honor reset guidance for that entry; other accounts are unaffected. |
 | Setup, reload and idle; unload between requests and final unload | No unsolicited schedule requests. Mid-call unload prevents dispatch on the old runtime. Final unload unregisters both actions. |
-| Synthetic sentinels in request fields, provider data, request headers and nested errors, with debug logging enabled | Inspect registry and HTTP logs, exception chains, action results, state and diagnostics. No sentinel leaks except the opted-in eligible body itself. Keep synthetic traces local; unrelated HTTP logging still works. |
+| Synthetic sentinels in request fields, provider data, request headers and nested errors, with debug logging enabled | Inspect integration and request-local HTTP logs, exception chains, action results, state and diagnostics. No sentinel leaks except the opted-in eligible body itself. Unrelated HTTP logging still works. |
 
 See [data model](data-model.md) for precise state boundaries and the
 [action contract](contracts/scheduled-message-placeholders.md) for

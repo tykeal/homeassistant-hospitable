@@ -110,8 +110,11 @@ both shapes and lookup response variables.
 
 **Rationale**: Both actions are called through the registry in
 `actions/__init__.py`. The current lookup mapping schema can produce
-`probatio.Invalid`; Home Assistant 2026.12.3 `ServiceRegistry.async_call`
-then logs the raw service data at debug, before any handler runs.
+`probatio.Invalid`. Home Assistant 2026.12.3
+`ServiceRegistry.async_call` calls the registered schema first and logs
+raw service data at debug **only in its `probatio.Invalid` catch**,
+before any action handler runs. A fixed `ServiceValidationError` at
+the schema boundary bypasses that particular debug log.
 The callable must reject arbitrary keys, keys of the wrong type,
 bad types and unsupported shapes without echoing keys or values.
 Use strict boolean and string checks, no `cv.boolean` or `cv.string`
