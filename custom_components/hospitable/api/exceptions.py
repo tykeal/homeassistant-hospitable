@@ -91,6 +91,7 @@ class HospitableRequestValidationError(HospitableError):
         field_messages: list[str] | None = None,
         status: int | None = None,
         endpoint: str = "",
+        body: str = "",
         trace_id: str | None = None,
     ) -> None:
         """Initialize with the per-field validation messages.
@@ -100,12 +101,14 @@ class HospitableRequestValidationError(HospitableError):
             field_messages: Per-field messages from the envelope.
             status: HTTP status that produced the error.
             endpoint: Endpoint path that was called.
+            body: Redacted response excerpt.
             trace_id: Upstream trace correlation identifier.
         """
         super().__init__(
             message,
             status=status,
             endpoint=endpoint,
+            body=body,
             trace_id=trace_id,
         )
         self.field_messages = list(field_messages or [])

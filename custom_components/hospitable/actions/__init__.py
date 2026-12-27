@@ -36,6 +36,9 @@ from custom_components.hospitable.actions.get_property_info import (
 from custom_components.hospitable.actions.get_reservations import (
     async_handle_get_reservations,
 )
+from custom_components.hospitable.actions.get_scheduled_messages import (
+    async_handle_get_scheduled_messages,
+)
 from custom_components.hospitable.actions.helpers import loaded_entries
 from custom_components.hospitable.actions.list_properties import (
     async_handle_list_properties,
@@ -45,6 +48,7 @@ from custom_components.hospitable.actions.schemas import (
     GET_MESSAGES_SCHEMA,
     GET_PROPERTY_INFO_SCHEMA,
     GET_RESERVATIONS_SCHEMA,
+    GET_SCHEDULED_MESSAGES_SCHEMA,
     LIST_PROPERTIES_SCHEMA,
     SEND_MESSAGE_SCHEMA,
 )
@@ -59,6 +63,7 @@ ServiceHandler = Callable[
 
 SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_GET_MESSAGES = "get_messages"
+SERVICE_GET_SCHEDULED_MESSAGES = "get_scheduled_messages"
 SERVICE_FIND_RESERVATION = "find_reservation"
 SERVICE_GET_RESERVATIONS = "get_reservations"
 SERVICE_GET_PROPERTY_INFO = "get_property_info"
@@ -85,6 +90,12 @@ SERVICE_DEFINITIONS: tuple[ServiceDefinition, ...] = (
         name=SERVICE_GET_MESSAGES,
         schema=GET_MESSAGES_SCHEMA,
         handler=async_handle_get_messages,
+        supports_response=SupportsResponse.ONLY,
+    ),
+    ServiceDefinition(
+        name=SERVICE_GET_SCHEDULED_MESSAGES,
+        schema=GET_SCHEDULED_MESSAGES_SCHEMA,
+        handler=async_handle_get_scheduled_messages,
         supports_response=SupportsResponse.ONLY,
     ),
     ServiceDefinition(

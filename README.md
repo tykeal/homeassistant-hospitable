@@ -234,10 +234,10 @@ concurrently.
 
 ## Services
 
-Six services are registered. All six return a response, so every call
-needs `response_variable` in an automation. All six accept an optional
-`config_entry_id`; it is required only when more than one Hospitable
-account is configured, and is auto-selected when exactly one is.
+All services below return a response, so every call needs
+`response_variable` in an automation. They accept `config_entry_id`,
+which is required when multiple Hospitable accounts are loaded. When
+exactly one account is loaded, it is selected by default.
 
 **Not-found is a return value, not an error.** Every lookup returns
 `found: false` rather than raising, so an automation can branch on it
@@ -273,6 +273,49 @@ The Hospitable messages endpoint silently ignores `page` and `per_page`,
 so the whole thread comes back in one response. Message bodies are
 returned to the caller but are never logged and never stored as entity
 attributes.
+
+### `hospitable.get_scheduled_messages`
+
+Looks up pending future automated messages on demand. The action is
+read-only: it does not poll, keep history, send or change messages, or
+return message bodies or guest details.
+
+Provide exactly one target in `data`: a `reservation_uuid` (not a booking
+confirmation code), or an `entity_id` for a Hospitable reservation-status
+sensor that currently reports a reservation and belongs to the selected
+account. If multiple Hospitable accounts are loaded, also provide
+`config_entry_id`; with one loaded account you can omit it.
+
+Use `response_variable` to capture the response in an automation. For example,
+this action sequence uses a synthetic UUID and exposes the earliest send time
+as `next_send_time` for later steps:
+
+```yaml
+actions:
+  - action: hospitable.get_scheduled_messages
+    data:
+      reservation_uuid: "11111111-2222-3333-4444-555555555555"
+      # Instead of reservation_uuid, use entity_id:
+      # entity_id: sensor.example_property_reservation_status
+      # Uncomment and replace if multiple accounts are loaded:
+      # config_entry_id: "01JX0000000000000000000000"
+    response_variable: scheduled
+  - variables:
+      next_send_time: >-
+        {{ scheduled.messages[0].scheduled_send_time
+           if scheduled.found and scheduled.messages else none }}
+```
+
+The result contains `reservation_uuid`, `found`, and `messages`. Each
+message contains only `id` and `scheduled_send_time` (ISO 8601 with a UTC
+offset), ordered by send time, earliest first.
+
+- `found: true` with `messages: []` means there are no pending future messages.
+- `found: false` with `messages: []` means the lookup returned not found
+  for the selected account. The action does not check other accounts.
+- Other failures raise a Home Assistant action error and return no response,
+  rather than an empty schedule. Follow the error guidance for reauthentication
+  or when to retry a throttled lookup.
 
 ### `hospitable.find_reservation`
 

@@ -16,7 +16,7 @@ audit that ran only at defaults would be auditing the safe case.
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import httpx2 as httpx
@@ -43,6 +43,7 @@ PROPERTY_A = "prop-example-001"
 PROPERTY_B = "prop-example-002"
 RESERVATION_A = "res-guest-001"
 RESERVATION_B = "res-guest-002"
+SCHEDULED_RESERVATION_UUID = "01457f95-cb44-40b0-8203-f4aad048ce1b"
 
 # Distinctive enough that a substring search over logs, diagnostics and
 # entity attributes is proof rather than noise. "Example" and "Guest"
@@ -164,6 +165,28 @@ def message_thread() -> dict[str, Any]:
     return dict(payload)
 
 
+def mock_scheduled_lookup(respx_router: Any) -> None:
+    """Serve one pending message with synthetic contextual privacy canaries."""
+    url = f"{BASE_URL}/reservations/{SCHEDULED_RESERVATION_UUID}/scheduled-messages"
+    respx_router.get(url).respond(
+        200,
+        json={
+            "data": [
+                {
+                    "id": "example-scheduled-message",
+                    "scheduled_for": (
+                        datetime.now(UTC) + timedelta(days=1)
+                    ).isoformat(),
+                    "timezone": "UTC",
+                    "failed": False,
+                    "guest": _guest(),
+                    "message": MESSAGE_BODY,
+                }
+            ]
+        },
+    )
+
+
 def _properties(request: httpx.Request) -> httpx.Response:
     """Return the paginated properties fixture for the requested page.
 
@@ -211,6 +234,7 @@ def mock_endpoints(respx_router: Any) -> None:
         respx_router: The active respx router.
     """
     payload = reservations_payload()
+    mock_scheduled_lookup(respx_router)
     respx_router.get(
         f"{BASE_URL}/reservations/{RESERVATION_A}",
         params={"include": "guest,properties"},

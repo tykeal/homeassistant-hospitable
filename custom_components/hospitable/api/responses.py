@@ -7,10 +7,90 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import httpx2 as httpx
+
 from custom_components.hospitable.api.exceptions import (
+    HospitableAuthError,
+    HospitableConnectionError,
+    HospitableError,
+    HospitableForbiddenError,
     HospitableIncludeMissingError,
+    HospitableNotFoundError,
+    HospitableRateLimitError,
+    HospitableRequestValidationError,
     HospitableResponseError,
+    HospitableScopeError,
 )
+from custom_components.hospitable.api.retry import parse_retry_after
+
+
+def classify_403(
+    body: dict[str, Any] | None,
+) -> type[HospitableScopeError] | type[HospitableForbiddenError]:
+    """Classify a 403 body into scope or ordinary forbidden errors."""
+    if body:
+        reason = str(
+            body.get("reason_phrase") or body.get("message") or body.get("error") or ""
+        )
+        if "scope" in reason.casefold():
+            return HospitableScopeError
+    return HospitableForbiddenError
+
+
+def legacy_status_error(response: httpx.Response, path: str) -> HospitableError:
+    """Translate status for existing callers that use provider validation details."""
+    try:
+        parsed = response.json()
+    except ValueError:
+        parsed = None
+    body = parsed if isinstance(parsed, dict) else None
+    trace_id = response.headers.get("x-hospitable-trace")
+    status = response.status_code
+    if status == 401:
+        return HospitableAuthError(
+            "Hospitable token was rejected",
+            status=status,
+            endpoint=path,
+            trace_id=trace_id,
+        )
+    if status == 403:
+        error_type = classify_403(body)
+        return error_type(
+            "Hospitable request is forbidden",
+            status=status,
+            endpoint=path,
+            trace_id=trace_id,
+        )
+    if status == 404:
+        return HospitableNotFoundError(
+            "Hospitable resource was not found",
+            status=status,
+            endpoint=path,
+            trace_id=trace_id,
+        )
+    if status == 400:
+        # The message-send 422 uses this same Laravel envelope (FR-045).
+        envelope = parse_error_envelope(body)
+        return HospitableRequestValidationError(
+            envelope.reason_phrase or "Hospitable rejected the request",
+            field_messages=envelope.field_messages(),
+            status=status,
+            endpoint=path,
+            trace_id=trace_id,
+        )
+    if status == 429:
+        return HospitableRateLimitError(
+            "Hospitable rate limit reached",
+            retry_after=parse_retry_after(response.headers.get("Retry-After")),
+            endpoint=path,
+            trace_id=trace_id,
+        )
+    return HospitableConnectionError(
+        "Hospitable API request failed",
+        status=status,
+        endpoint=path,
+        trace_id=trace_id,
+    )
 
 
 def validate_list_envelope(

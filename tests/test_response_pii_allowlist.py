@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 
 from custom_components.hospitable.const import DOMAIN
+from tests.helpers.audit_entry import SCHEDULED_RESERVATION_UUID
 from tests.helpers.surface import response_keys
 
 # --- What every response envelope carries -------------------------------
@@ -190,6 +191,8 @@ def allowlist(service: str, *, guest_contact: bool) -> frozenset[str]:
     contact = GUEST_CONTACT if guest_contact else frozenset()
     if service == "get_messages":
         return ENVELOPE | MESSAGE_KEYS
+    if service == "get_scheduled_messages":
+        return ENVELOPE | {"reservation_uuid", "messages", "id", "scheduled_send_time"}
     if service == "get_property_info":
         return ENVELOPE | PROPERTY_KEYS
     if service == "list_properties":
@@ -204,6 +207,7 @@ def allowlist(service: str, *, guest_contact: bool) -> frozenset[str]:
 
 LOOKUP_CALLS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("get_messages", {"reservation_uuid": "res-guest-001"}),
+    ("get_scheduled_messages", {"reservation_uuid": SCHEDULED_RESERVATION_UUID}),
     ("find_reservation", {"reservation_uuid": "res-guest-001"}),
     ("get_reservations", {"property_id": "prop-example-001"}),
     ("get_property_info", {"property_id": "prop-example-001"}),

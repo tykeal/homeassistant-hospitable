@@ -91,7 +91,9 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
     # auth error (spec 001 OQ-007).
     async_track_token_expiry(hass, entry)
     client = HospitableApiClient(
-        StaticTokenProvider(entry.data[CONF_TOKEN]), get_async_client(hass)
+        StaticTokenProvider(entry.data[CONF_TOKEN]),
+        get_async_client(hass),
+        schedule_executor=hass.async_add_executor_job,
     )
     properties_coordinator = HospitablePropertiesCoordinator(
         hass,

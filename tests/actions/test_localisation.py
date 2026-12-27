@@ -11,6 +11,9 @@ files the Home Assistant UI renders raw field keys.
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -101,6 +104,7 @@ US2_EXPECTED_FIELDS = {
         "sender_id",
     },
     "get_messages": {"config_entry_id", "entity_id", "reservation_uuid"},
+    "get_scheduled_messages": {"reservation_uuid", "entity_id", "config_entry_id"},
     "find_reservation": {"config_entry_id", "entity_id", "reservation_uuid"},
     "get_reservations": {
         "config_entry_id",
@@ -155,3 +159,61 @@ def test_every_registered_service_is_translated() -> None:
         assert set(translated) == registered, path
         for service, fields in US2_EXPECTED_FIELDS.items():
             assert set(translated[service]) == fields, f"{path}:{service}"
+
+
+def _scheduled_help() -> list[dict[str, Any]]:
+    """Read the scheduled help from the source and English translations."""
+    from tests.helpers.localisation import (
+        STRINGS_JSON,
+        TRANSLATIONS_EN_JSON,
+    )
+
+    service = "get_scheduled_messages"
+    declarations = []
+    for path in (STRINGS_JSON, TRANSLATIONS_EN_JSON):
+        services = json.loads(path.read_text(encoding="utf-8"))["services"]
+        assert service in services, f"{path}: scheduled action has no localized help"
+        declarations.append(services[service])
+    return declarations
+
+
+def test_scheduled_help_explains_the_response_contract() -> None:
+    """Give authors actionable UUID, response variable and next-message guidance."""
+    declarations = _scheduled_help()
+    descriptions = {declaration["description"] for declaration in declarations}
+    assert len(descriptions) == 1
+    description = descriptions.pop()
+    for term in (
+        "read-only",
+        "upcoming",
+        "response_variable",
+        "reservation_uuid",
+        "found",
+        "messages",
+        "id",
+        "scheduled_send_time",
+        "empty",
+        "not found",
+    ):
+        assert term in description.lower()
+    for declaration in declarations:
+        assert "UUID" in declaration["fields"]["reservation_uuid"]["description"]
+
+
+def test_scheduled_help_explains_sensor_and_account_selection() -> None:
+    """Describe both ways to target the reservation and when to select an account."""
+    declarations = _scheduled_help()
+    for declaration in declarations:
+        assert {"entity_id", "config_entry_id"} <= declaration["fields"].keys()
+        description = declaration["description"]
+        assert "exactly one" in description
+        for term in ("response_variable", "found", "messages", "scheduled_send_time"):
+            assert term in description
+    for field in ("entity_id", "config_entry_id"):
+        descriptions = {item["fields"][field]["description"] for item in declarations}
+        assert len(descriptions) == 1
+        text = descriptions.pop()
+        if field == "entity_id":
+            assert "reservation-status sensor" in text and "selected account" in text
+        else:
+            assert "loaded" in text and "required" in text.lower()

@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+import re
+from typing import TypeGuard
+
 import probatio as vol
 from homeassistant.helpers import config_validation as cv
 
@@ -67,6 +70,25 @@ _RESERVATION_TARGET = {
 }
 
 GET_MESSAGES_SCHEMA = vol.Schema(dict(_RESERVATION_TARGET))
+
+_UUID_TEXT = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I
+)
+
+
+def is_reservation_uuid(value: object) -> TypeGuard[str]:
+    """Accept only explicit UUID text, without trimming or coercion."""
+    return isinstance(value, str) and _UUID_TEXT.fullmatch(value) is not None
+
+
+# The action-specific resolver validates the exact target and UUID without coercion.
+GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): str,
+        vol.Optional(ATTR_ENTITY_ID): str,
+        vol.Optional(ATTR_RESERVATION_UUID): object,
+    }
+)
 
 # contracts/services.md marks find_reservation's reservation_uuid as
 # required. FR-044 is broader and governs: a service that targets a

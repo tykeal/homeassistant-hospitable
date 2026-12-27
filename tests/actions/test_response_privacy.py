@@ -21,6 +21,8 @@ from typing import Any
 
 import pytest
 
+from tests.helpers.audit_entry import SCHEDULED_RESERVATION_UUID, mock_scheduled_lookup
+
 
 def _serialize(payload: Any, *, guest_contact: bool = False) -> Any:
     """Run a payload through the shared response serialiser.
@@ -216,7 +218,15 @@ def test_every_registered_handler_is_wired_to_the_chokepoint() -> None:
         module = actions_root / f"{definition.name}.py"
         assert module.is_file(), f"no handler module for {definition.name}"
         facts = scan_module(module)
-        assert facts.references("serialize_response"), definition.name
+        projector = _response_projector(definition.name)
+        assert facts.references(projector), definition.name
+
+
+def _response_projector(service: str) -> str:
+    """Return the shared response-boundary function for the given action."""
+    if service == "get_scheduled_messages":
+        return "project_scheduled_messages"
+    return "serialize_response"
 
 
 # --- US2: the chokepoint's scope is EVERY registered service ---------
@@ -239,6 +249,7 @@ PROPERTY_A = "prop-example-001"
 AUDITED_SERVICES = (
     "send_message",
     "get_messages",
+    "get_scheduled_messages",
     "find_reservation",
     "get_reservations",
     "get_property_info",
@@ -266,6 +277,7 @@ def _service_call_data(service: str) -> dict[str, Any]:
     data: dict[str, dict[str, Any]] = {
         "send_message": {"reservation_uuid": RESERVATION_A, "body": "Synthetic."},
         "get_messages": {"reservation_uuid": RESERVATION_A},
+        "get_scheduled_messages": {"reservation_uuid": SCHEDULED_RESERVATION_UUID},
         "find_reservation": {"reservation_uuid": RESERVATION_WITH_GUEST},
         "get_reservations": {"property_id": PROPERTY_A},
         "get_property_info": {"property_id": PROPERTY_A},
@@ -341,6 +353,7 @@ async def test_profile_picture_is_absent_from_every_service_response(
     loaded_config_entry_factory: Any,
     messages_routes: Any,
     lookup_routes: Any,
+    respx_router: Any,
     guest_contact: bool,
     awaiting_host_reply: bool,
 ) -> None:
@@ -359,6 +372,7 @@ async def test_profile_picture_is_absent_from_every_service_response(
     )
 
     _mock_every_service_endpoint(messages_routes, lookup_routes)
+    mock_scheduled_lookup(respx_router)
     await loaded_config_entry_factory(
         hass,
         options={
@@ -547,6 +561,7 @@ def test_the_serialiser_drops_sender_outright() -> None:
     [
         "send_message",
         "get_messages",
+        "get_scheduled_messages",
         "find_reservation",
         "get_reservations",
         "get_property_info",
@@ -557,6 +572,7 @@ async def test_every_service_response_comes_out_of_the_chokepoint(
     loaded_config_entry_factory: Any,
     messages_routes: Any,
     lookup_routes: Any,
+    respx_router: Any,
     service: str,
 ) -> None:
     """Each service's returned payload is the serialiser's output.
@@ -570,13 +586,14 @@ async def test_every_service_response_comes_out_of_the_chokepoint(
     from custom_components.hospitable.const import DOMAIN
 
     _mock_every_service_endpoint(messages_routes, lookup_routes)
+    mock_scheduled_lookup(respx_router)
     await loaded_config_entry_factory(hass)
     assert hass.services.has_service(DOMAIN, service), (
         f"hospitable.{service} is not registered"
     )
 
     with patch(
-        "custom_components.hospitable.actions.response.serialize_response",
+        f"custom_components.hospitable.actions.response.{_response_projector(service)}",
         return_value={"sentinel": service},
     ) as chokepoint:
         response = await hass.services.async_call(
