@@ -234,10 +234,10 @@ concurrently.
 
 ## Services
 
-Six services are registered. All six return a response, so every call
-needs `response_variable` in an automation. All six accept an optional
-`config_entry_id`; it is required only when more than one Hospitable
-account is configured, and is auto-selected when exactly one is.
+All services below return a response, so every call needs
+`response_variable` in an automation. They accept `config_entry_id`,
+which is required when multiple Hospitable accounts are loaded. When
+exactly one account is loaded, it is selected by default.
 
 **Not-found is a return value, not an error.** Every lookup returns
 `found: false` rather than raising, so an automation can branch on it
