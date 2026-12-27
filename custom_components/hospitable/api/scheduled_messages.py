@@ -34,10 +34,15 @@ from custom_components.hospitable.api.retry import MAX_BACKOFF, backoff_delay
 
 _PATH = RESERVATION_SCHEDULED_MESSAGES_PATH
 _DATE_TIME = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt](?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}"
     r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 )
 _NEXT_LINK = re.compile(r""";\s*rel\s*=\s*(?:"[^"]*\bnext\b[^"]*"|next\b)""", re.I)
+_ASCTIME = re.compile(
+    r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) "
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+    r"(?: [1-9]|[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +54,12 @@ class ScheduledMessage:
     sent_at: datetime | None
     cancelled_at: datetime | None
     failed: bool
+
+
+type _Schedule = tuple[ScheduledMessage, ...] | None
+type ScheduleExecutor = Callable[
+    [Callable[[httpx.Response], _Schedule], httpx.Response], Awaitable[_Schedule]
+]
 
 
 @cache
@@ -103,22 +114,28 @@ def _partial(
     ):
         if not isinstance(metadata, dict):
             continue
-        total = metadata.get("total")
-        last = metadata.get("last_page")
-        current = metadata.get("current_page", 1)
         if (
             metadata.get("truncated")
             or metadata.get("next")
             or metadata.get("next_page_url")
             or metadata.get("has_more")
-            or (isinstance(total, int) and total > row_count)
-            or (isinstance(last, int) and isinstance(current, int) and last > current)
+            or _inconsistent_counters(metadata, row_count)
         ):
             return True
     return False
 
 
-def _decode(response: httpx.Response) -> tuple[ScheduledMessage, ...] | None:
+def _inconsistent_counters(metadata: dict[str, object], row_count: int) -> bool:
+    """Require any recognized counters to describe the complete first page."""
+    expected = {"current_page": 1, "last_page": 1, "total": row_count}
+    return any(
+        type(metadata[key]) is not int or metadata[key] != value
+        for key, value in expected.items()
+        if key in metadata
+    )
+
+
+def _decode(response: httpx.Response) -> _Schedule:
     """Return complete typed metadata, or no result for invalid provider data."""
     try:
         payload = response.json()
@@ -142,7 +159,9 @@ def _retry_wait(value: str | None) -> float | None:
         return seconds if math.isfinite(seconds) else None
     try:
         deadline = parsedate_to_datetime(value)
-        if deadline.tzinfo is None or deadline.utcoffset() != UTC.utcoffset(None):
+        if deadline.tzinfo is None and _ASCTIME.fullmatch(value):
+            deadline = deadline.replace(tzinfo=UTC)
+        if deadline.utcoffset() != UTC.utcoffset(None):
             return None
         seconds = deadline.timestamp() - utc_timestamp()
     except TypeError, ValueError, OverflowError, OSError:
@@ -181,8 +200,11 @@ def _status_error(response: httpx.Response, body: str) -> HospitableError:
 class ScheduledMessageLookup:
     """Read scheduled messages with transient cooldown for one loaded client."""
 
-    def __init__(self) -> None:
-        """Start with no cooldown or fallback escalation."""
+    def __init__(self, executor: ScheduleExecutor | None = None) -> None:
+        """Use the supplied executor and start with no cooldown."""
+        self._executor: ScheduleExecutor = (
+            asyncio.to_thread if executor is None else executor
+        )
         self._deadline = 0.0
         self._attempt = 0
 
@@ -212,10 +234,12 @@ class ScheduledMessageLookup:
         if response.status_code == 429:
             raise self._throttle(response.headers.get("Retry-After"), body)
         if response.status_code != 200:
+            if response.status_code == 404:
+                self._attempt = 0
             raise _status_error(response, body)
 
         # IANA vocabulary initialization scans installed tzdata files.
-        result = await asyncio.to_thread(_decode, response)
+        result = await self._executor(_decode, response)
         if result is None:
             raise HospitableResponseError(
                 "Hospitable returned an invalid or incomplete schedule",

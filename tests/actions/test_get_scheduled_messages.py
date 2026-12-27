@@ -356,6 +356,26 @@ def _reservation_sensor(hass: HomeAssistant, entry: ConfigEntry) -> str:
     return entity_id
 
 
+async def test_loaded_client_decodes_in_home_assistant_executor(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+) -> None:
+    """Track scheduled-message decoding as a Home Assistant executor job."""
+    route = respx_router.get(URL).respond(200, json={"data": []})
+    with patch.object(
+        hass, "async_add_executor_job", wraps=hass.async_add_executor_job
+    ) as executor:
+        await loaded_config_entry_factory(hass)
+        executor.reset_mock()
+        result = await _call(hass, TARGET)
+    assert result == {"reservation_uuid": UUID, "found": True, "messages": []}
+    assert route.call_count == 1
+    assert any(
+        call.args[0] is scheduled_messages._decode for call in executor.call_args_list
+    )
+
+
 async def test_selected_account_uuid_and_sensor_return_same_schedule(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,

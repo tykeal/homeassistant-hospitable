@@ -116,6 +116,7 @@ async def test_wire_and_typed_metadata(
         (200, {"data": [ROW | {"timezone": "../UTC"}]}, {}),
         (200, {"data": [ROW | {"scheduled_for": "2030-01-01T00:00:00"}]}, {}),
         (200, {"data": [ROW | {"scheduled_for": "2030-02-30T00:00:00Z"}]}, {}),
+        (200, {"data": [ROW | {"scheduled_for": "2030-01-01T24:00:00Z"}]}, {}),
         (200, {"data": [ROW | {"scheduled_for": "2030-01-01T00:00:00+01:60"}]}, {}),
         (200, {"data": [ROW | {"sent_at": 1}]}, {}),
         (
@@ -126,6 +127,11 @@ async def test_wire_and_typed_metadata(
         (200, {"data": [], "truncated": True}, {}),
         (200, {"data": [], "links": {"next": "https://example.invalid/next"}}, {}),
         (200, {"data": [], "meta": {"total": 1}}, {}),
+        (200, {"data": [ROW], "meta": {"current_page": 2, "last_page": 2}}, {}),
+        (200, {"data": [ROW], "pagination": {"total": "2"}}, {}),
+        (200, {"data": [ROW], "meta": {"current_page": 1.0}}, {}),
+        (200, {"data": [ROW], "meta": {"last_page": True}}, {}),
+        (200, {"data": [ROW], "meta": {"total": 0}}, {}),
         (200, {"data": []}, {"Link": '<https://example.invalid/next>; rel="next"'}),
         (200, {"data": []}, {"Content-Range": "items 0-0/3"}),
         (201, {"data": []}, {}),
@@ -206,7 +212,10 @@ async def test_safe_typed_failures(
     assert len(respx_router.calls) == route.call_count == 1
 
 
-@pytest.mark.parametrize("header", ["1800", "Tue, 01 Jan 2030 00:30:00 GMT"])
+@pytest.mark.parametrize(
+    "header",
+    ["1800", "Tue, 01 Jan 2030 00:30:00 GMT", "Tue Jan  1 00:30:00 2030"],
+)
 async def test_authoritative_cooldown(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
@@ -246,12 +255,14 @@ async def test_authoritative_cooldown(
     assert len(respx_router.calls) == route.call_count == 3
 
 
+@pytest.mark.parametrize("lookup_status", [200, 404])
 async def test_fallback_cooldown(
     respx_router: respx.Router,
     mock_httpx_client: httpx.AsyncClient,
     api_client_factory: Callable[..., Any],
     synthetic_token: str,
     monkeypatch: pytest.MonkeyPatch,
+    lookup_status: int,
 ) -> None:
     """Fall back on missing or malformed hints and clear escalation on success."""
     clock = 100.0
@@ -263,7 +274,7 @@ async def test_fallback_cooldown(
             for headers in ({}, {"Retry-After": "-5"}, {"Retry-After": SENTINELS[2]})
         ]
         + [httpx.Response(429) for _ in range(12)]
-        + [httpx.Response(200, json={"data": []}), httpx.Response(429)]
+        + [httpx.Response(lookup_status, json={"data": []}), httpx.Response(429)]
     )
     client = api_client_factory(mock_httpx_client, synthetic_token)
     waits: list[float] = []
@@ -279,7 +290,11 @@ async def test_fallback_cooldown(
         clock += delay
     assert waits[0] < waits[1] < waits[2]
     assert waits[-1] == waits[-2] == 300
-    assert await client.get_scheduled_messages(UUID) == ()
+    if lookup_status == 404:
+        with pytest.raises(HospitableNotFoundError):
+            await client.get_scheduled_messages(UUID)
+    else:
+        assert await client.get_scheduled_messages(UUID) == ()
     with pytest.raises(HospitableRateLimitError) as reset:
         await client.get_scheduled_messages(UUID)
     assert reset.value.retry_after == waits[0]

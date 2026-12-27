@@ -262,7 +262,9 @@ def read_client(hass: HomeAssistant, entry: ConfigEntry) -> HospitableApiClient:
         if isinstance(client, HospitableApiClient):
             return client
     return HospitableApiClient(
-        StaticTokenProvider(str(entry.data[CONF_TOKEN])), get_async_client(hass)
+        StaticTokenProvider(str(entry.data[CONF_TOKEN])),
+        get_async_client(hass),
+        schedule_executor=hass.async_add_executor_job,
     )
 
 

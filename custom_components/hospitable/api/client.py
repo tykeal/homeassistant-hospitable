@@ -50,6 +50,7 @@ from custom_components.hospitable.api.responses import classify_403 as classify_
 from custom_components.hospitable.api.scheduled_messages import (
     ScheduledMessage,
     ScheduledMessageLookup,
+    ScheduleExecutor,
 )
 from custom_components.hospitable.api.tasks import build_tasks_params
 
@@ -65,12 +66,13 @@ class HospitableApiClient:
         http_client: httpx.AsyncClient,
         *,
         base_url: str = BASE_URL,
+        schedule_executor: ScheduleExecutor | None = None,
     ) -> None:
         """Initialize the client with a token provider and HTTP client."""
         self._token_provider = token_provider
         self._http = http_client
         self._base_url = base_url.rstrip("/")
-        self._scheduled_messages = ScheduledMessageLookup()
+        self._scheduled_messages = ScheduledMessageLookup(schedule_executor)
         self.last_trace_id: str | None = None
 
     async def _request_get(
