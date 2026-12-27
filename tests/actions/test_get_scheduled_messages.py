@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.hospitable.api import scheduled_messages
 from custom_components.hospitable.api.const import BASE_URL
 from custom_components.hospitable.const import CONF_GUEST_CONTACT_DETAILS, DOMAIN
 from tests.actions.conftest import (
@@ -224,11 +225,13 @@ async def test_failed_lookups_never_return_data(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,
     respx_router: respx.Router,
+    monkeypatch: pytest.MonkeyPatch,
     response: httpx.Response | None,
     match: str,
     reauth: bool,
 ) -> None:
     """Surface safe guidance, reauth on 401 alone, and do not replay."""
+    monkeypatch.setattr(scheduled_messages, "monotonic", lambda: 100.0)
     entry = await loaded_config_entry_factory(hass)
     route = respx_router.get(URL)
     if response is None:
