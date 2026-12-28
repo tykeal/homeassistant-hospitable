@@ -24,6 +24,9 @@ from homeassistant.core import (
     SupportsResponse,
 )
 
+from custom_components.hospitable.actions import (
+    replace_scheduled_message_placeholders as placeholder_action,
+)
 from custom_components.hospitable.actions.edit_scheduled_message import (
     async_handle_edit_scheduled_message,
 )
@@ -57,6 +60,7 @@ from custom_components.hospitable.actions.schemas import (
     GET_RESERVATIONS_SCHEMA,
     GET_SCHEDULED_MESSAGES_SCHEMA,
     LIST_PROPERTIES_SCHEMA,
+    REPLACE_SCHEDULED_MESSAGE_PLACEHOLDERS_SCHEMA,
     RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA,
     SEND_MESSAGE_SCHEMA,
 )
@@ -74,6 +78,9 @@ SERVICE_GET_MESSAGES = "get_messages"
 SERVICE_GET_SCHEDULED_MESSAGES = "get_scheduled_messages"
 SERVICE_EDIT_SCHEDULED_MESSAGE = "edit_scheduled_message"
 SERVICE_RESCHEDULE_SCHEDULED_MESSAGE = "reschedule_scheduled_message"
+SERVICE_REPLACE_SCHEDULED_MESSAGE_PLACEHOLDERS = (
+    "replace_scheduled_message_placeholders"
+)
 SERVICE_FIND_RESERVATION = "find_reservation"
 SERVICE_GET_RESERVATIONS = "get_reservations"
 SERVICE_GET_PROPERTY_INFO = "get_property_info"
@@ -118,6 +125,12 @@ SERVICE_DEFINITIONS: tuple[ServiceDefinition, ...] = (
         name=SERVICE_RESCHEDULE_SCHEDULED_MESSAGE,
         schema=RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA,
         handler=async_handle_reschedule_scheduled_message,
+        supports_response=SupportsResponse.NONE,
+    ),
+    ServiceDefinition(
+        name=SERVICE_REPLACE_SCHEDULED_MESSAGE_PLACEHOLDERS,
+        schema=REPLACE_SCHEDULED_MESSAGE_PLACEHOLDERS_SCHEMA,
+        handler=placeholder_action.async_handle_replace_scheduled_message_placeholders,
         supports_response=SupportsResponse.NONE,
     ),
     ServiceDefinition(

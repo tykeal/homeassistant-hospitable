@@ -205,7 +205,7 @@
     },
     "get_scheduled_messages": {
       "name": "Get scheduled messages",
-      "description": "Read-only lookup of upcoming automated messages. Provide exactly one target: a reservation UUID or a reservation-status sensor from the selected account. In an automation, set response_variable to save the result: reservation_uuid, found, and messages. Each message has only id and scheduled_send_time. The first message is next. An empty messages list with found true means nothing is scheduled; found false means not found in the selected account.",
+      "description": "Read-only lookup of upcoming automated messages. Provide exactly one target: a reservation UUID or a reservation-status sensor from the selected account. In an automation, set response_variable to save the result: reservation_uuid, found, and messages. By default, each item has only id and scheduled_send_time. Enable include_message to add the resolved message. The first message is next. An empty messages list with found true means nothing is scheduled; found false means not found in the selected account.",
       "fields": {
         "config_entry_id": {
           "name": "Hospitable account",
@@ -214,6 +214,10 @@
         "entity_id": {
           "name": "Reservation-status sensor",
           "description": "A reservation-status sensor owned by the selected account that currently reports a reservation UUID."
+        },
+        "include_message": {
+          "name": "Include message text",
+          "description": "Only when enabled, add the exact resolved text, or null if it is absent. Home Assistant automation traces may retain this private text."
         },
         "reservation_uuid": {
           "name": "Reservation UUID",
@@ -258,6 +262,28 @@
         "new_send_time": {
           "name": "New local send time",
           "description": "Enter a future time in the reservation's local time zone as YYYY-MM-DD HH:mm. Minutes skipped or repeated by a time zone transition are not accepted."
+        }
+      }
+    },
+    "replace_scheduled_message_placeholders": {
+      "name": "Replace scheduled message placeholders",
+      "description": "Fill literal markers in one pending message without changing its send time. If the ID is omitted, exactly one pending message must contain all markers and all pending message text must be readable. This does not send immediately or return data. If unconfirmed, check the message in Hospitable before another edit. Home Assistant traces may retain private inputs.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hospitable account",
+          "description": "Use the same account as the lookup. Required when multiple Hospitable accounts are loaded."
+        },
+        "reservation_uuid": {
+          "name": "Reservation UUID",
+          "description": "Use the reservation UUID from the same lookup as the message ID."
+        },
+        "scheduled_message_id": {
+          "name": "Scheduled message ID",
+          "description": "Copy the exact pending message ID from the reservation lookup. Omit it to require exactly one pending message with all markers. An invalid supplied ID never selects another message."
+        },
+        "replacements": {
+          "name": "Marker and value pairs",
+          "description": "Use a native [marker, value] pair or a list of pairs. Quote numeric-looking text values. Use an empty value to remove a marker."
         }
       }
     },

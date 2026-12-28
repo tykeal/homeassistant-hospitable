@@ -64,7 +64,11 @@ def test_all_services_are_declared_with_their_response_mode() -> None:
     by_name = {definition.name: definition for definition in SERVICE_DEFINITIONS}
 
     responses = EXPECTED_SERVICES | {"get_scheduled_messages"}
-    updates = {"edit_scheduled_message", "reschedule_scheduled_message"}
+    updates = {
+        "edit_scheduled_message",
+        "reschedule_scheduled_message",
+        "replace_scheduled_message_placeholders",
+    }
     assert set(by_name) == responses | updates
     for name in responses:
         assert by_name[name].supports_response is SupportsResponse.ONLY, name

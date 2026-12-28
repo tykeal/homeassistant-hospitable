@@ -73,6 +73,10 @@ get_scheduled_messages:
         entity:
           integration: hospitable
           domain: sensor
+    include_message:
+      required: false
+      selector:
+        boolean:
     reservation_uuid:
       required: false
       example: 11111111-2222-3333-4444-555555555555
@@ -118,6 +122,35 @@ reschedule_scheduled_message:
       example: "2030-07-01 10:00"
       selector:
         text:
+replace_scheduled_message_placeholders:
+  description: >-
+    Fill markers in one pending message without changing its send time.
+    Select it by exact ID or omit the ID to require one match with all markers.
+    Home Assistant traces may retain private inputs.
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: hospitable
+    reservation_uuid:
+      required: true
+      example: 11111111-2222-4333-8444-555555555555
+      selector:
+        text:
+    scheduled_message_id:
+      description: >-
+        Copy the exact ID from the reservation lookup, or omit it to require
+        exactly one pending message with all markers.
+      required: false
+      example: mock-scheduled-message
+      selector:
+        text:
+    replacements:
+      required: true
+      example: '["<ITEM>", "000_SAMPLE"]'
+      selector:
+        object:
 find_reservation:
   fields:
     config_entry_id:

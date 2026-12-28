@@ -277,8 +277,8 @@ attributes.
 ### `hospitable.get_scheduled_messages`
 
 Looks up pending future automated messages on demand. The action is
-read-only: it does not poll, keep history, send or change messages, or
-return message bodies or guest details.
+read-only: it does not poll, keep history, or send or change messages.
+It returns schedule metadata by default.
 
 Provide exactly one target in `data`: a `reservation_uuid` (not a booking
 confirmation code), or an `entity_id` for a Hospitable reservation-status
@@ -308,7 +308,11 @@ actions:
 
 The result contains `reservation_uuid`, `found`, and `messages`. Each
 message contains only `id` and `scheduled_send_time` (ISO 8601 with a UTC
-offset), ordered by send time, earliest first.
+offset) by default, ordered by send time, earliest first. Set
+`include_message: true` to add the exact resolved `message` text, or `null`
+if it is absent. Invalid message data on a pending future row fails the
+opted-in lookup rather than returning partial results. Home Assistant
+automation traces may retain opted-in text; do not share those traces.
 
 - `found: true` with `messages: []` means there are no pending future messages.
 - `found: false` with `messages: []` means the lookup returned not found
@@ -381,6 +385,84 @@ The update actions do not accept `response_variable`; use it only for the
 lookup. If Hospitable does not confirm an update, it may still have applied.
 Check the message in Hospitable before deciding whether to try again. The
 integration does not retry either update automatically.
+
+### `hospitable.replace_scheduled_message_placeholders`
+
+Fill literal markers in the resolved text of a pending message. Provide the
+reservation UUID, not its confirmation code or a sensor. If more than one
+Hospitable account is loaded, select one with `config_entry_id`. An edit
+checks only that reservation under that account and never falls back to
+another account.
+
+To choose a specific message, use its exact `scheduled_message_id` from
+the same reservation and account's lookup. The metadata-only lookup is
+enough; `include_message` is not needed for an edit. An invalid ID never
+selects another message.
+
+```yaml
+action: hospitable.replace_scheduled_message_placeholders
+data:
+  reservation_uuid: "11111111-2222-4333-8444-555555555555"
+  scheduled_message_id: "mock-scheduled-message"
+  replacements: ["<ITEM>", "000_SAMPLE"]
+```
+
+To choose by markers, omit `scheduled_message_id`. All pending future
+messages must have readable text and exactly one must contain every marker.
+If none match, check the reservation and markers. If more than one matches,
+use a fresh lookup ID or unique markers. If any pending text is unreadable,
+check the relevant message in Hospitable.
+
+```yaml
+action: hospitable.replace_scheduled_message_placeholders
+data:
+  reservation_uuid: "11111111-2222-4333-8444-555555555555"
+  replacements:
+    - ["<ITEM>", "000_SAMPLE"]
+    - ["<EXTRA>", ""]
+```
+
+Use a native `[marker, value]` pair or a nonempty list of pairs, not a
+string containing YAML. Quote numeric-looking text and use `""` for
+deletion. Markers are case-sensitive; the action replaces all matching
+occurrences in the original text and rejects overlapping matches or a
+blank result.
+
+In a script, pass a native templated `data` mapping to preserve the text
+types of IDs and values. The example below edits only if the metadata
+lookup returns exactly one message; don't use the first row to choose
+among several. With multiple accounts, include the same `config_entry_id`
+in both action data mappings.
+
+```yaml
+- action: hospitable.get_scheduled_messages
+  data:
+    reservation_uuid: "11111111-2222-4333-8444-555555555555"
+  response_variable: scheduled
+- if:
+    - condition: template
+      value_template: "{{ scheduled.found and scheduled.messages | count == 1 }}"
+  then:
+    - action: hospitable.replace_scheduled_message_placeholders
+      data: >-
+        {{ {
+          "reservation_uuid": scheduled.reservation_uuid,
+          "scheduled_message_id": scheduled.messages[0].id,
+          "replacements": [["<ITEM>", "000_SAMPLE"]]
+        } }}
+```
+
+This action does not send immediately, change the scheduled time, or
+return response data. If Hospitable does not confirm the edit, it may
+still have applied. Check the message in Hospitable before editing again.
+The integration does not retry or read back the message on its own.
+Home Assistant automation traces may retain private inputs and opted-in
+message text; do not share those traces.
+
+The fresh schedule GET and the text-only PATCH are **not atomic**.
+A concurrent edit can be overwritten even if Hospitable confirms the
+update. The public API does not document whether the edited message
+will continue to follow reservation or messaging-rule changes.
 
 ### `hospitable.find_reservation`
 

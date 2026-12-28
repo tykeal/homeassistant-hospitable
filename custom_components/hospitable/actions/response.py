@@ -38,6 +38,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.core import ServiceResponse
+from homeassistant.util.json import JsonArrayType, JsonObjectType
 
 from custom_components.hospitable.api.scheduled_messages import ScheduledMessage
 
@@ -70,21 +71,27 @@ ALWAYS_DROPPED = frozenset({"profile_picture", "sender"})
 
 
 def project_scheduled_messages(
-    reservation_uuid: str, messages: Iterable[ScheduledMessage] | None
+    reservation_uuid: str,
+    messages: Iterable[ScheduledMessage] | None,
+    *,
+    include_message: bool = False,
 ) -> ServiceResponse:
-    """Allow only scheduled IDs and times; None represents the scoped 404."""
+    """Allow only IDs, times and opted-in text; None represents a scoped 404."""
+    items: JsonArrayType = []
+    for message in messages or ():
+        item: JsonObjectType = {
+            "id": message.id,
+            "scheduled_send_time": message.scheduled_for.isoformat().replace(
+                "+00:00", "Z"
+            ),
+        }
+        if include_message:
+            item["message"] = message.message
+        items.append(item)
     return {
         "reservation_uuid": reservation_uuid,
         "found": messages is not None,
-        "messages": [
-            {
-                "id": message.id,
-                "scheduled_send_time": message.scheduled_for.isoformat().replace(
-                    "+00:00", "Z"
-                ),
-            }
-            for message in messages or ()
-        ],
+        "messages": items,
     }
 
 

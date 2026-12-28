@@ -1,0 +1,11 @@
+---
+# SPDX-FileCopyrightText: 2026 Andrew Grimberg <tykeal@bardicgrove.org>
+# SPDX-License-Identifier: Apache-2.0
+features:
+  - |
+    Scheduled-message lookups return metadata by default and can now include
+    resolved text with `include_message: true`. Use
+    `hospitable.replace_scheduled_message_placeholders` to fill literal
+    markers in one pending message by exact ID or unique marker match, without
+    changing its send time or sending it immediately. Home Assistant traces
+    may retain private inputs and opted-in text.

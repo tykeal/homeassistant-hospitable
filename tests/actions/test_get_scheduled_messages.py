@@ -8,7 +8,7 @@ import traceback
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx2 as httpx
 import pytest
@@ -550,4 +550,203 @@ async def test_bad_sensor_or_conflicting_targets_never_reach_transport(
     before = len(respx_router.calls)
     with pytest.raises(ServiceValidationError, match=match):
         await _call(hass, data)
+    assert len(respx_router.calls) == before
+
+
+async def test_body_opt_in_changes_only_eligible_rows_and_keys(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the legacy snapshot, ties, and exact metadata in all lookup modes."""
+    from custom_components.hospitable.actions import get_scheduled_messages
+
+    await loaded_config_entry_factory(hass)
+    cutoff = datetime.fromisoformat(CUTOFF)
+    clock = Mock()
+    monkeypatch.setattr(get_scheduled_messages, "datetime", clock)
+    text = " \tResolved synthetic text é\n"
+    rows = [
+        _row(
+            "later", "2030-01-01T02:00:00Z", message=None, template="private template"
+        ),
+        _row("tied-first", "2030-01-01T06:30:00+05:30", message=text),
+        _row("past", "2029-12-31T23:59:59Z", message=[]),
+        _row("earliest", "2030-01-01T00:30:00Z", template="must not substitute"),
+        _row("sent", sent_at=CUTOFF, message={"private": True}),
+        _row("tied-second", message=""),
+        _row("cancelled", cancelled_at=CUTOFF, message=17),
+        _row("failed", failed=True, message=False),
+        _row("at-cutoff", CUTOFF, message=17),
+    ]
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        """Move only the action clock; leave coordinator polling untouched."""
+        clock.now.return_value = datetime.fromisoformat("2030-01-01T03:00:00Z")
+        return httpx.Response(200, json={"data": rows})
+
+    route = respx_router.get(URL).mock(side_effect=respond)
+    messages: list[dict[str, str | None]] = [
+        {"id": identifier, "scheduled_send_time": time}
+        for identifier, time in (
+            ("earliest", "2030-01-01T00:30:00Z"),
+            ("tied-first", "2030-01-01T06:30:00+05:30"),
+            ("tied-second", FUTURE),
+            ("later", "2030-01-01T02:00:00Z"),
+        )
+    ]
+    expected = {"reservation_uuid": UUID, "found": True, "messages": messages}
+    before = len(respx_router.calls)
+    for data in (TARGET, TARGET | {"include_message": False}):
+        clock.now.return_value = cutoff
+        assert await _call(hass, data) == expected
+    clock.now.return_value = cutoff
+    assert await _call(hass, TARGET | {"include_message": True}) == expected | {
+        "messages": [
+            message | {"message": body}
+            for message, body in zip(messages, (None, text, "", None), strict=True)
+        ]
+    }
+    assert len(respx_router.calls) == before + 3
+    assert route.call_count == 3
+    assert [request.method for request in _schedule_calls(respx_router)] == ["GET"] * 3
+
+
+async def test_malformed_eligible_body_fails_only_opt_in(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+    freezer: Any,
+) -> None:
+    """Do not use partially valid body data or fail any metadata-only call."""
+    freezer.move_to(CUTOFF)
+    await loaded_config_entry_factory(hass)
+    secret = "synthetic-malformed-body-value"
+    rows = [_row("valid", message="synthetic good text"), _row("bad", message=[secret])]
+    route = respx_router.get(URL).respond(200, json={"data": rows})
+    expected = {
+        "reservation_uuid": UUID,
+        "found": True,
+        "messages": [
+            {"id": "valid", "scheduled_send_time": FUTURE},
+            {"id": "bad", "scheduled_send_time": FUTURE},
+        ],
+    }
+    assert await _call(hass, TARGET) == expected
+    with pytest.raises(HomeAssistantError, match="message body") as error:
+        await _call(hass, TARGET | {"include_message": True})
+    assert error.value.__cause__ is error.value.__context__ is None
+    assert secret not in repr(error.value)
+    assert await _call(hass, TARGET | {"include_message": False}) == expected
+    assert route.call_count == len(_schedule_calls(respx_router)) == 3
+
+
+@pytest.mark.parametrize("status", [200, 404, 206])
+async def test_body_opt_in_keeps_empty_not_found_and_error_distinct(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+    status: int,
+) -> None:
+    """The opt-in does not change how a scoped response status is handled."""
+    await loaded_config_entry_factory(hass)
+    route = respx_router.get(URL).respond(status, json={"data": []})
+    before = len(respx_router.calls)
+    data = TARGET | {"include_message": True}
+    if status == 206:
+        with pytest.raises(HomeAssistantError, match="complete schedule"):
+            await _call(hass, data)
+    else:
+        assert await _call(hass, data) == {
+            "reservation_uuid": UUID,
+            "found": status == 200,
+            "messages": [],
+        }
+    assert len(respx_router.calls) == before + 1
+    assert route.call_count == 1
+
+
+async def test_body_opt_in_targets_current_sensor_reservation_after_checkout(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+    freezer: Any,
+) -> None:
+    """Use the sensor's current reservation and the same account as a UUID call."""
+    freezer.move_to(CUTOFF)
+    await loaded_config_entry_factory(hass)
+    selected = await loaded_config_entry_factory(
+        hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
+    )
+    entity = _reservation_sensor(hass, selected)
+    previous = "95454467-0057-4ce0-85ad-41eff98f4f86"
+    old_url = f"{BASE_URL}/reservations/{previous}/scheduled-messages"
+    old = respx_router.get(old_url).respond(200, json={"data": []})
+    current = respx_router.get(URL).respond(
+        200, json={"data": [_row("current", message="current synthetic text")]}
+    )
+    account = {"config_entry_id": selected.entry_id}
+    hass.states.async_set(entity, "active", {"reservation_id": previous})
+    assert await _call(hass, account | {"entity_id": entity}) == {
+        "reservation_uuid": previous,
+        "found": True,
+        "messages": [],
+    }
+    hass.states.async_set(entity, "active", {"reservation_id": UUID})
+    data = account | {"include_message": True}
+    assert (
+        await _call(hass, data | {"entity_id": entity})
+        == await _call(hass, data | TARGET)
+        == {
+            "reservation_uuid": UUID,
+            "found": True,
+            "messages": [
+                {
+                    "id": "current",
+                    "scheduled_send_time": FUTURE,
+                    "message": "current synthetic text",
+                }
+            ],
+        }
+    )
+    assert old.call_count == 1 and current.call_count == 2
+    for request in _schedule_calls(respx_router):
+        assert request.method == "GET"
+        assert request.headers["Authorization"] == f"Bearer {SECOND_TOKEN}"
+
+
+@pytest.mark.parametrize(
+    ("scenario", "match"),
+    [
+        ("no-reservation", "currently report a reservation UUID"),
+        ("unavailable", "currently report a reservation UUID"),
+        ("other-account", "different Hospitable account"),
+    ],
+)
+async def test_body_opt_in_never_accepts_invalid_live_sensor_evidence(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+    scenario: str,
+    match: str,
+) -> None:
+    """Even a well-formed sensor attribute cannot bypass availability or account."""
+    other = await loaded_config_entry_factory(hass)
+    selected = await loaded_config_entry_factory(
+        hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
+    )
+    entity = _ineligible_sensor(hass, selected, other, scenario)
+    if scenario == "unavailable":
+        hass.states.async_set(entity, "unavailable", {"reservation_id": UUID})
+    before = len(respx_router.calls)
+    with pytest.raises(ServiceValidationError, match=match):
+        await _call(
+            hass,
+            {
+                "entity_id": entity,
+                "config_entry_id": selected.entry_id,
+                "include_message": True,
+            },
+        )
     assert len(respx_router.calls) == before

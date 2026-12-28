@@ -24,6 +24,8 @@ ATTR_SENDER_ID = "sender_id"
 ATTR_SCHEDULED_MESSAGE_ID = "scheduled_message_id"
 ATTR_MESSAGE = "message"
 ATTR_NEW_SEND_TIME = "new_send_time"
+ATTR_INCLUDE_MESSAGE = "include_message"
+ATTR_REPLACEMENTS = "replacements"
 
 # Upstream accepts at most three images, each at most 5MB. Only the
 # count is enforceable client-side; the size is not knowable from a URI.
@@ -89,25 +91,44 @@ def is_reservation_uuid(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and _UUID_TEXT.fullmatch(value) is not None
 
 
-# The action-specific resolver validates the exact target and UUID without coercion.
-GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(
-    {
-        vol.Optional(ATTR_CONFIG_ENTRY_ID): str,
-        vol.Optional(ATTR_ENTITY_ID): str,
-        vol.Optional(ATTR_RESERVATION_UUID): object,
-    }
+_SCHEDULE_LOOKUP_FIELDS = frozenset(
+    {ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID, ATTR_RESERVATION_UUID, ATTR_INCLUDE_MESSAGE}
 )
 
 
-def _nonblank_utf8(value: object) -> bool:
-    """Accept nonblank text that encodes as UTF-8 without normalization."""
-    if not isinstance(value, str) or not value.strip():
+def _scheduled_lookup_data(data: dict[str, object]) -> dict[str, object]:
+    """Check lookup inputs without sending raw validation data to HA's debug log."""
+    if not data.keys() <= _SCHEDULE_LOOKUP_FIELDS:
+        raise ServiceValidationError(
+            "Use only supported fields: reservation_uuid, entity_id, "
+            "config_entry_id and include_message."
+        )
+    if not isinstance(data.get(ATTR_INCLUDE_MESSAGE, False), bool):
+        raise ServiceValidationError("include_message must be a boolean.")
+    for field in (ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID):
+        if field in data and not isinstance(data[field], str):
+            raise ServiceValidationError(f"{field} must be text.")
+    # The action-specific resolver validates the exact target and UUID.
+    return data
+
+
+GET_SCHEDULED_MESSAGES_SCHEMA = vol.Schema(_scheduled_lookup_data)
+
+
+def _utf8_text(value: object) -> TypeGuard[str]:
+    """Accept exact text, including the empty string, if it encodes as UTF-8."""
+    if not isinstance(value, str):
         return False
     try:
         value.encode("utf-8")
     except UnicodeError:
         return False
     return True
+
+
+def _nonblank_utf8(value: object) -> bool:
+    """Accept nonblank text that encodes as UTF-8 without normalization."""
+    return _utf8_text(value) and bool(value.strip())
 
 
 def _validate_update_fields(data: dict[str, object], required: set[str]) -> None:
@@ -147,6 +168,62 @@ def _reschedule_update_data(data: dict[str, object]) -> dict[str, object]:
 
 
 RESCHEDULE_SCHEDULED_MESSAGE_SCHEMA = vol.Schema(_reschedule_update_data)
+
+_REPLACEMENT_REQUIRED = frozenset({ATTR_RESERVATION_UUID, ATTR_REPLACEMENTS})
+_REPLACEMENT_OPTIONAL = frozenset({ATTR_CONFIG_ENTRY_ID, ATTR_SCHEDULED_MESSAGE_ID})
+_REPLACEMENT_PAIR_GUIDANCE = (
+    "No update submitted. Provide one marker/value pair or a nonempty list of "
+    "pairs. Use unique nonblank text markers and text values."
+)
+
+
+def _replacement_pairs(value: object) -> tuple[tuple[str, str], ...]:
+    """Normalize native pairs without converting or trimming any text."""
+    if not isinstance(value, list | tuple) or not value:
+        raise ServiceValidationError(_REPLACEMENT_PAIR_GUIDANCE)
+    raw_pairs = (value,) if len(value) == 2 and isinstance(value[0], str) else value
+    pairs: list[tuple[str, str]] = []
+    markers: set[str] = set()
+    for pair in raw_pairs:
+        if not isinstance(pair, list | tuple) or len(pair) != 2:
+            raise ServiceValidationError(_REPLACEMENT_PAIR_GUIDANCE)
+        marker, text = pair
+        if (
+            not _utf8_text(marker)
+            or not marker.strip()
+            or not _utf8_text(text)
+            or marker in markers
+        ):
+            raise ServiceValidationError(_REPLACEMENT_PAIR_GUIDANCE)
+        markers.add(marker)
+        pairs.append((marker, text))
+    return tuple(pairs)
+
+
+def _replacement_data(data: dict[str, object]) -> dict[str, object]:
+    """Check the complete replacement input before account selection or remote work."""
+    if not (
+        _REPLACEMENT_REQUIRED
+        <= data.keys()
+        <= _REPLACEMENT_REQUIRED | _REPLACEMENT_OPTIONAL
+    ):
+        raise ServiceValidationError(
+            "No update submitted. Provide reservation_uuid and replacements. "
+            "Only scheduled_message_id and config_entry_id are also accepted."
+        )
+    if not is_reservation_uuid(data[ATTR_RESERVATION_UUID]):
+        raise ServiceValidationError(
+            "No update submitted. Use the reservation_uuid from the lookup."
+        )
+    for field in _REPLACEMENT_OPTIONAL:
+        if field in data and not _nonblank_utf8(data[field]):
+            raise ServiceValidationError(
+                f"No update submitted. Use nonblank text for {field}."
+            )
+    return data | {ATTR_REPLACEMENTS: _replacement_pairs(data[ATTR_REPLACEMENTS])}
+
+
+REPLACE_SCHEDULED_MESSAGE_PLACEHOLDERS_SCHEMA = vol.Schema(_replacement_data)
 
 # contracts/services.md marks find_reservation's reservation_uuid as
 # required. FR-044 is broader and governs: a service that targets a

@@ -47,10 +47,12 @@ from custom_components.hospitable.api.responses import (
     validate_list_envelope,
 )
 from custom_components.hospitable.api.responses import classify_403 as classify_403
+from custom_components.hospitable.api.schedule_transport import private_schedule_request
 from custom_components.hospitable.api.scheduled_messages import (
     ScheduledMessage,
     ScheduledMessageLookup,
     ScheduleExecutor,
+    ScheduleMode,
 )
 from custom_components.hospitable.api.tasks import build_tasks_params
 
@@ -95,15 +97,23 @@ class HospitableApiClient:
         )
 
     async def _request_schedule(self, path: str) -> httpx.Response:
-        """Issue exactly one schedule GET, without following redirects."""
-        return await self._request_get(path, follow_redirects=False)
+        """Recheck admission after auth and dispatch one private, scoped GET."""
+        request = self._http.build_request(
+            "GET",
+            f"{self._base_url}{path}",
+            headers=await build_auth_headers(self._token_provider),
+        )
+        self._scheduled_messages.admit()
+        with private_schedule_request():
+            return await self._http.send(request, auth=None, follow_redirects=False)
 
     async def get_scheduled_messages(
-        self, reservation_uuid: str
+        self, reservation_uuid: str, *, include_message: bool = False
     ) -> tuple[ScheduledMessage, ...]:
-        """Retrieve complete scheduled-message metadata for the selected account."""
+        """Retrieve scoped schedule metadata and optionally resolved bodies."""
+        mode = ScheduleMode.WITH_BODY if include_message else ScheduleMode.METADATA
         return await self._scheduled_messages.get(
-            reservation_uuid, self._request_schedule
+            reservation_uuid, self._request_schedule, mode=mode
         )
 
     async def _get(
