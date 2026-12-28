@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
+
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -258,3 +260,51 @@ def test_scheduled_body_opt_in_help_warns_about_trace_retention() -> None:
     help_text = fields[0]["description"].lower()
     for term in ("exact", "resolved", "only", "trace", "retain"):
         assert term in help_text
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="T023 / spec 007 FR-007, FR-013: omitted-ID usage is not documented",
+    strict=True,
+)
+def test_replacement_id_is_optional_with_explicit_and_omitted_help() -> None:
+    """Distinguish exactly supplied IDs from opt-in selection by all markers."""
+    from homeassistant.util.yaml import load_yaml_dict
+
+    from tests.helpers.localisation import (
+        SERVICES_YAML,
+        STRINGS_JSON,
+        TRANSLATIONS_EN_JSON,
+    )
+
+    name = "replace_scheduled_message_placeholders"
+    service = load_yaml_dict(SERVICES_YAML)[name]
+    field = service["fields"]["scheduled_message_id"]
+    assert field.get("required", False) is False
+    assert "omit" in field["description"].lower()
+    declarations = [
+        json.loads(path.read_text())["services"][name]
+        for path in (STRINGS_JSON, TRANSLATIONS_EN_JSON)
+    ]
+    assert declarations[0] == declarations[1]
+    description = declarations[0]["fields"]["scheduled_message_id"]["description"]
+    assert all(
+        word in description.lower() for word in ("lookup", "omit", "all markers")
+    )
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="T023 / spec 007 FR-007, FR-013: dual-mode guidance is incomplete",
+    strict=True,
+)
+def test_replacement_help_explains_safety_and_unconfirmed_recovery() -> None:
+    """Warn about private traces, ambiguous matches and uncertain outcomes."""
+    from tests.helpers.localisation import STRINGS_JSON, TRANSLATIONS_EN_JSON
+
+    name = "replace_scheduled_message_placeholders"
+    for path in (STRINGS_JSON, TRANSLATIONS_EN_JSON):
+        service = json.loads(path.read_text())["services"][name]
+        description = service["description"].lower()
+        for term in ("omitted", "exactly one", "check", "trace", "without"):
+            assert term in description
