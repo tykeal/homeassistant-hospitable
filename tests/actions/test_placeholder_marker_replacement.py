@@ -36,11 +36,6 @@ _SUBSET = ROW | {"id": "subset", "message": ORIGINAL}
 _TERMINAL = ROW | {"id": "terminal", "failed": True, "message": None}
 
 
-@pytest.mark.xfail(
-    raises=ServiceValidationError,
-    reason="T022 / spec 007 FR-005, FR-007: omitted IDs never reach selection",
-    strict=True,
-)
 @pytest.mark.parametrize("multiple", [False, True])
 async def test_marker_only_edits_one_match_under_exactly_one_account(
     hass: HomeAssistant,
@@ -74,11 +69,6 @@ async def test_marker_only_edits_one_match_under_exactly_one_account(
     assert all(call[2] == f"Bearer {chosen_token}" for call in calls)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T022 / spec 007 FR-006, FR-007, FR-008: omission evidence not evaluated",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("envelope", "data", "guide"),
     [
@@ -130,11 +120,6 @@ async def test_marker_only_failure_uses_scoped_evidence_without_writing(
     assert_sanitized(exc.value)
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T022 / spec 007 FR-005: missing IDs bypass normal account binding",
-    strict=True,
-)
 @pytest.mark.parametrize(
     ("extra", "guide"),
     [
@@ -164,11 +149,6 @@ async def test_marker_only_resolves_account_before_http(
     assert len(respx_router.calls) == before
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T022 / spec 007 FR-009, FR-010: omitted IDs never reach PATCH admission",
-    strict=True,
-)
 async def test_marker_only_rechecks_cooldown_after_auth(
     hass: HomeAssistant,
     loaded_config_entry_factory: LoadEntry,

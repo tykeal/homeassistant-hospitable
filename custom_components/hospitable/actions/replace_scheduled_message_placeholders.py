@@ -38,15 +38,18 @@ class _PreparedEdit:
 
 def _prepare_edit(
     rows: tuple[ScheduledMessage, ...],
-    identifier: str,
+    identifier: str | None,
     pairs: tuple[tuple[str, str], ...],
 ) -> _PreparedEdit:
     """Select and edit the snapshot off the event loop using a fresh cutoff."""
-    chosen = scheduled_message_placeholders.select_explicit_target(
-        rows,
-        identifier,
-        tuple(marker for marker, _ in pairs),
-        exact_utc_seconds(datetime.now(UTC)),
+    markers = tuple(marker for marker, _ in pairs)
+    cutoff = exact_utc_seconds(datetime.now(UTC))
+    chosen = (
+        scheduled_message_placeholders.select_marker_target(rows, markers, cutoff)
+        if identifier is None
+        else scheduled_message_placeholders.select_explicit_target(
+            rows, identifier, markers, cutoff
+        )
     )
     # Selection has established both facts; no partial evidence can reach PATCH.
     assert chosen.message is not None
@@ -65,10 +68,6 @@ async def async_handle_replace_scheduled_message_placeholders(
 ) -> None:
     """Read once under the pinned account and attempt at most one text update."""
     identifier = call.data.get(ATTR_SCHEDULED_MESSAGE_ID)
-    if identifier is None:
-        raise ServiceValidationError(
-            "No update submitted. Provide the scheduled_message_id from the lookup."
-        )
     selected = bind_schedule_update(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
     try:
         rows = await selected.client.get_schedule_for_update(

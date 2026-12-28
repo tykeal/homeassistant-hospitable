@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 EXPECTED_SERVICES = {"send_message"}
 EXPECTED_FIELDS = {
     "send_message": {
@@ -262,11 +260,6 @@ def test_scheduled_body_opt_in_help_warns_about_trace_retention() -> None:
         assert term in help_text
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T023 / spec 007 FR-007, FR-013: omitted-ID usage is not documented",
-    strict=True,
-)
 def test_replacement_id_is_optional_with_explicit_and_omitted_help() -> None:
     """Distinguish exactly supplied IDs from opt-in selection by all markers."""
     from homeassistant.util.yaml import load_yaml_dict
@@ -293,11 +286,6 @@ def test_replacement_id_is_optional_with_explicit_and_omitted_help() -> None:
     )
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    reason="T023 / spec 007 FR-007, FR-013: dual-mode guidance is incomplete",
-    strict=True,
-)
 def test_replacement_help_explains_safety_and_unconfirmed_recovery() -> None:
     """Warn about private traces, ambiguous matches and uncertain outcomes."""
     from tests.helpers.localisation import STRINGS_JSON, TRANSLATIONS_EN_JSON
