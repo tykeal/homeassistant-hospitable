@@ -26,7 +26,21 @@ from tests.actions.test_edit_scheduled_message import (
     call_update,
     require_action,
 )
+from tests.actions.test_get_scheduled_messages import URL as SCHEDULE_URL
 from tests.actions.test_get_scheduled_messages import LoadEntry
+from tests.actions.test_placeholder_explicit_replacement import (
+    DATA as REPLACEMENT_DATA,
+)
+from tests.actions.test_placeholder_explicit_replacement import (
+    ROW as REPLACEMENT_ROW,
+)
+from tests.actions.test_placeholder_explicit_replacement import (
+    SERVICE as REPLACEMENT,
+)
+from tests.actions.test_placeholder_explicit_replacement import (
+    call_replacement,
+    require_replacement,
+)
 
 
 def schedule_calls(router: respx.Router) -> list[tuple[str, str]]:
@@ -134,3 +148,74 @@ async def test_edit_rechecks_runtime_after_token_await(
         finally:
             release.set()
     assert not schedule_calls(respx_router)
+
+
+async def test_replacement_follows_loaded_accounts_without_unsolicited_schedule_io(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+) -> None:
+    """Register only for loaded accounts; setup, idle, reload and unload never read."""
+    assert not hass.services.has_service(DOMAIN, REPLACEMENT)
+    first = await loaded_config_entry_factory(hass)
+    require_replacement(hass)
+    assert not schedule_calls(respx_router)
+    second = await loaded_config_entry_factory(
+        hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
+    )
+    assert await hass.config_entries.async_reload(first.entry_id)
+    await hass.async_block_till_done()
+    require_replacement(hass)
+    assert not schedule_calls(respx_router)
+    assert await hass.config_entries.async_unload(first.entry_id)
+    require_replacement(hass)
+    assert await hass.config_entries.async_unload(second.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.services.has_service(DOMAIN, REPLACEMENT)
+    assert not schedule_calls(respx_router)
+
+
+async def test_replacement_aborts_in_flight_when_pinned_account_unloads(
+    hass: HomeAssistant,
+    loaded_config_entry_factory: LoadEntry,
+    respx_router: respx.Router,
+) -> None:
+    """An in-flight explicit action cannot write using an unloaded or other account."""
+    entry = await loaded_config_entry_factory(hass)
+    await loaded_config_entry_factory(
+        hass, account=SECOND_ACCOUNT_NAMESPACE, token=SECOND_TOKEN
+    )
+    require_replacement(hass)
+    get = respx_router.get(SCHEDULE_URL).respond(200, json={"data": [REPLACEMENT_ROW]})
+    provider = entry.runtime_data["token_provider"]
+    get_token = StaticTokenProvider.get_token
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def pause(current: StaticTokenProvider) -> str:
+        """Pause the pinned runtime after its GET, during PATCH authentication."""
+        if current is provider and get.called:
+            entered.set()
+            await release.wait()
+        return await get_token(current)
+
+    with patch.object(StaticTokenProvider, "get_token", pause):
+        action = asyncio.create_task(
+            call_replacement(
+                hass, REPLACEMENT_DATA | {"config_entry_id": entry.entry_id}
+            )
+        )
+        try:
+            async with asyncio.timeout(3):
+                await entered.wait()
+                assert await hass.config_entries.async_unload(entry.entry_id)
+                require_replacement(hass)
+                release.set()
+                with pytest.raises(ServiceValidationError, match="No update submitted"):
+                    await action
+        finally:
+            release.set()
+            if not action.done():
+                action.cancel()
+                await asyncio.gather(action, return_exceptions=True)
+    assert schedule_calls(respx_router) == [("GET", f"Bearer {SYNTHETIC_TOKEN}")]
